@@ -1112,8 +1112,8 @@ function petGoalArrive(f, gl, t) {
   if (gl.k === 'petbowl') { petEmote('yum', 2400); return; }
   if (petMine && petMine.playLeft > 0) {
     petEmote('happy', 2400);
-    const ob_ = petMine.bond;
-    enqueue(() => rpc('pet_act', { p_kind: 'play', p_slot: (petMine && petMine.slot) || 1 })).then(r => { petPut(r.pet); petBondCheck(ob_, r.pet.bond, r.pet.name); if (petBarOn) petBarRender(); }).catch(() => {});
+    const ob_ = petMine.bond, sl_ = petMine.slot || 1;   // 趁還在這隻寵物的身分下先記住 slot（enqueue 延後執行時 petMine 已換回第一隻）
+    enqueue(() => rpc('pet_act', { p_kind: 'play', p_slot: sl_ })).then(r => { petPut(r.pet); petBondCheck(ob_, r.pet.bond, r.pet.name); if (petBarOn) petBarRender(); }).catch(() => {});
   } else { gl.noReward = true; petEmote('happy', 2400); }   // 今天的親密度次數用完：照樣玩，只是不加親密度，玩完冒汗
 }
 /* ---------- 四種玩具 × 三種動作（每次隨機挑一種） ---------- */
