@@ -11,6 +11,7 @@ const EMOTES = [
   { id: 'deco', ic: '🏠', n: '佈置屋子', hide: true },   // 在自己家開著「布置模式」時自動顯示（見下面 decoEmote），不放進表情選單
   { id: 'cook', ic: '🍲', n: '煮東西', hide: true },   // 在外面（廣場、沼澤營地）煮菜時自動顯示（見 cooking.js 的計時器），不放進表情選單
   { id: 'race', ic: '🏎️', n: '玩賽車', hide: true },   // 坐在遊戲店椅子上玩賽車時自動顯示（見 arcade.js 的計時器）
+  { id: 'gem', ic: '💎', n: '玩寶石召喚師', hide: true },   // 坐在遊戲店椅子上玩「寶石召喚師」時自動顯示（見 arcade.js 的計時器）
   { id: 'tetris', ic: '🧱', n: '玩俄羅斯方塊', hide: true }   // 坐在遊戲店椅子上玩「俄羅斯方塊大亂鬥」時自動顯示（見 arcade.js 的計時器），不放進表情選單。別的遊戲之後各做自己的泡泡
 ];
 const ANIMS = {
@@ -119,6 +120,15 @@ function emoteBubble(e, cx, cy, now) {
     ['#f72585', '#80ed99', '#4cc9f0', '#ffd34d', '#f72585'].forEach((col, i) => c(i, 4, col));
     ctx.globalAlpha = 1; return;
   }
+  if (em.id === 'gem') {   // 玩寶石召喚師：四色寶石排成 2×2，輪流閃一下（用像素畫，不靠 emoji 字型）
+    const ox = cx + 2, oy = y + 2, bl = Math.floor(now / 330) % 4;
+    [['#ef4444', 0, 0], ['#3b82f6', 1, 0], ['#10b981', 0, 1], ['#f59e0b', 1, 1]].forEach(([col, i, j], k) => {
+      const gx = ox + i * 5, gy = oy + j * 4;
+      r(col, gx + 1, gy, 2, 1); r(col, gx, gy + 1, 4, 2); r(col, gx + 1, gy + 3, 2, 1);
+      r(k === bl ? '#ffffff' : '#ffffffaa', gx + 1, gy + 1, 1, 1);
+    });
+    ctx.globalAlpha = 1; return;
+  }
   if (em.id === 'race') {   // 玩賽車：紅色小跑車在格子旗賽道上跑，車輪一直轉（用像素畫，不靠 emoji 字型）
     const ox = cx + 1, oy = y + 2, ph = Math.floor(now / 140) % 2;
     for (let i = 0; i < 6; i++) r((i + ph) % 2 ? '#ffffff' : '#3a3f55', ox + i * 2, oy + 7, 2, 2);   // 格子旗
@@ -193,6 +203,13 @@ function raceEmote() {
   myEmo = { id: 'race', at: performance.now() };
   if (syncScene() && net && net.ok) {
     try { net.ch.send({ type: 'broadcast', event: 'emo', payload: { i: myUid, k: 'e', e: 'race' } }); } catch (e) { /* 略過 */ }
+  }
+}
+function gemEmote() {
+  if (!ready || !me) return;
+  myEmo = { id: 'gem', at: performance.now() };
+  if (syncScene() && net && net.ok) {
+    try { net.ch.send({ type: 'broadcast', event: 'emo', payload: { i: myUid, k: 'e', e: 'gem' } }); } catch (e) { /* 略過 */ }
   }
 }
 function tetrisEmote() {

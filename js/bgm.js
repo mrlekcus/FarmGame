@@ -71,7 +71,7 @@ function bgmName() {
   if (scene === 'train') return Bgm && Bgm.has('train') ? 'train' : 'farm';   // 車廂＋三個車站共用一首，沒放檔案就沿用農場那首
   return SCENE_BGM[scene];
 }
-const bgmRaceOpen = () => { try { return !!(gsOpen && gsFrame && gs && gs.kind === 'race'); } catch (e) { return false; } };   // 賽車自己有音樂，農場的音樂先停
+const bgmRaceOpen = () => { try { return !!(gsOpen && gsFrame && gs && (gs.kind === 'race' || gs.kind === 'gem')); } catch (e) { return false; } };   // 賽車、寶石召喚師自己有音樂，農場的音樂先停
 function syncBgm() {
   if (!Music) return;
   const name = bgmName(), file = !!(Bgm && name && Bgm.has(name));

@@ -1,15 +1,16 @@
 'use strict';
 /* 遊戲店面（紫色方塊屋）—— 雷克斯農場。所有檔案共用同一個全域範圍，載入順序見 index.html。
    廣場上咖啡廳左邊的空地蓋了一間遊戲店面（外觀見 art/gameshop.js 的 gsExt），走到門口按動作鍵進入店內（scene = 'arcade'，16×16 格，霓虹夜光街機廳）。
-   店內兩排街機、每排 4 台，每台旁邊一張高腳椅，共 8 張椅子（一區最多 8 人）。面向空椅子按動作鍵坐下，就會先跳出「選遊戲」小視窗：俄羅斯方塊大亂鬥（tetris.html）或賽車（race.html），都嵌在 iframe 裡。
+   店內兩排街機、每排 4 台，每台旁邊一張高腳椅，共 8 張椅子（一區最多 8 人）。面向空椅子按動作鍵坐下，就會先跳出「選遊戲」小視窗：俄羅斯方塊大亂鬥（tetris.html）、賽車（race.html）或寶石召喚師（gem.html，1 對 1 排位），都嵌在 iframe 裡。
    店員：機器人「嗶嗶」站在櫃檯後面，面向櫃檯按動作鍵可以聊天。
    【規則】免費場 0G（沒有 token）、付費場 1000 G，兩種場都能連線真人（各自分房，沒坐滿的補 Bot）；付費場第一名得 1 token（每天最多 1 個，由後端 bb_tetris_award 發放）。開局（倒數結束）時才扣；沒坐滿的位置系統補滿。
    【結算】arcade_tetris_enter(p_paid)（付費扣 1000 G、回傳 { coins, log_id }）；函式不存在時維持「試營運」：不扣 G。
+   【寶石召喚師】排位會遇到別人的「影子」（牌組由 AI 代打），同時在找對手的兩個人會直接連線對打。自己的獎勵／金幣都在遊戲裡面；唯一和農場 G 相連的是設定頁的「金幣換鑽石」（1000 G = 1 鑽石，後端 gem_buy_dia 扣款）。存檔存在後端 gem_profile（gem_setup.sql），打開遊戲前從雲端載入、遊戲中定時上傳；後端函式一律由這裡代呼叫（gem-rpc，只放行 gem_ 開頭的），即時對戰的訊息走 per-match 頻道 gem:<配對 id>。
    【多人】店內的玩家互相看得到（世界代號 'g'）。坐在椅子上的真人會一起對戰（事件 'gs'，由 tetris.html／race.html 的連線層處理；賽車的訊息帶 g:'race'，這裡依目前玩的遊戲分流）；沒坐滿的位置系統補滿；開局後才坐下的人只能觀戰。 */
 const GSW = 16, GSH = 16;
 const GS_FEE = 1000;   // 付費場入場費（要跟後端 arcade_cfg 的 tetris_paid 一致；免費場 0G、只跟 Bot）
 const GS_SEATS = [[2, 4], [5, 4], [8, 4], [11, 4], [2, 9], [5, 9], [8, 9], [11, 9]];   // 8 張高腳椅（格子座標）
-const GS_LINES = ['歡迎光臨！要玩一場嗎？', '坐到椅子上，選「俄羅斯方塊」或「賽車」就能開始。免費場跟 Bot 玩，付費場 1000 G 可以連線真人。', '嗶嗶～今天手感如何？', '兩款付費場拿第一名都有 token，每天最多一個喔！', '空位會有人補上，不用等。', '左下角的夾盲盒機，一個 token 夾一次！', '小心別被打成一排垃圾喔。'];
+const GS_LINES = ['歡迎光臨！要玩一場嗎？', '坐到椅子上，選「俄羅斯方塊」、「賽車」或「寶石召喚師」就能開始。免費場跟 Bot 玩，付費場 1000 G 可以連線真人。', '嗶嗶～今天手感如何？', '兩款付費場拿第一名都有 token，每天最多一個喔！', '空位會有人補上，不用等。', '左下角的夾盲盒機，一個 token 夾一次！', '小心別被打成一排垃圾喔。', '想 1 對 1？「寶石召喚師」排位會遇到其他玩家的影子，同時在找對手的話還能直接連線對打喔！'];
 const gskind = Array.from({ length: GSH }, () => Array(GSW).fill(G));
 for (let y = 0; y < GSH; y++) for (let x = 0; x < GSW; x++) if (y < 2 || y === GSH - 1 || x === 0 || x === GSW - 1) gskind[y][x] = BWL;
 gskind[GSH - 1][7] = BX; gskind[GSH - 1][8] = BX;
@@ -80,7 +81,7 @@ function arcadeTick() {
 /* 坐著玩的時候頭上一直有方塊泡泡（別人看得到）；起身、關掉遊戲或離開店內就消失 */
 setInterval(() => {
   const on = ready && me && scene === 'arcade' && gs && gs.sit && gsOpen && gsFrame;
-  if (on) { if (gs.kind === 'race') raceEmote(); else tetrisEmote(); } else if (myEmo && (myEmo.id === 'tetris' || myEmo.id === 'race')) myEmo = null;
+  if (on) { if (gs.kind === 'race') raceEmote(); else if (gs.kind === 'gem') gemEmote(); else tetrisEmote(); } else if (myEmo && (myEmo.id === 'tetris' || myEmo.id === 'race' || myEmo.id === 'gem')) myEmo = null;
 }, 1500);
 
 /* ---------- 俄羅斯方塊大亂鬥（嵌入 tetris.html） ---------- */
@@ -145,7 +146,8 @@ function gsPost(m) { try { if (gsFrame && gsFrame.contentWindow) gsFrame.content
 /* 坐下後先選要玩哪一款：俄羅斯方塊大亂鬥／賽車（都是 8 人、沒坐滿的位置系統補上） */
 const GS_GAMES = [
   { k: 'tetris', ic: '🧱', n: '俄羅斯方塊', d: '大亂鬥 · 8 人對戰' },
-  { k: 'race', ic: '🏎️', n: '賽車', d: '8 人同場 · 撿道具、漂移' }
+  { k: 'race', ic: '🏎️', n: '賽車', d: '8 人同場 · 撿道具、漂移' },
+  { k: 'gem', ic: '💎', n: '寶石召喚師', d: '1 對 1 排位 · 連線召喚' }
 ];
 function openPicker() {
   if (!gs || !gs.sit) return;
@@ -156,8 +158,8 @@ function openPicker() {
   w.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;font-family:inherit;color:#fff';
   w.innerHTML = '<div style="font-size:22px;font-weight:800;letter-spacing:.08em">要玩哪一款？</div>' +
     '<div style="display:flex;gap:14px;flex-wrap:wrap;justify-content:center">' + GS_GAMES.map((g, i) =>
-      '<button type="button" data-g="' + g.k + '" style="width:min(42vw,200px);min-width:140px;border:4px solid #8a6cff;background:#1a1f3a;color:#fff;border-radius:18px;padding:18px 10px;font:inherit;font-weight:800;cursor:pointer;box-shadow:0 5px 0 #4b3a9a">' +
-      '<div style="font-size:44px;line-height:1.2">' + g.ic + '</div><div style="font-size:19px;margin-top:6px">' + g.n + '</div><div style="font-size:12px;font-weight:700;color:#b9b4e6;margin-top:4px">' + g.d + '</div>' +
+      '<button type="button" data-g="' + g.k + '" style="width:min(30vw,200px);min-width:108px;border:4px solid #8a6cff;background:#1a1f3a;color:#fff;border-radius:18px;padding:18px 6px;font:inherit;font-weight:800;cursor:pointer;box-shadow:0 5px 0 #4b3a9a">' +
+      '<div style="font-size:44px;line-height:1.2">' + g.ic + '</div><div style="font-size:17px;margin-top:6px">' + g.n + '</div><div style="font-size:11px;font-weight:700;color:#b9b4e6;margin-top:4px">' + g.d + '</div>' +
       '<div style="font-size:11px;color:#8d89b8;margin-top:6px">按 ' + (i + 1) + '</div></button>').join('') + '</div>' +
     '<button type="button" data-g="stand" style="border:3px solid #55597a;background:transparent;color:#cfd2ee;border-radius:999px;padding:8px 22px;font:inherit;font-weight:800;cursor:pointer">站起來</button>';
   w.addEventListener('click', e => { const b = e.target.closest('button[data-g]'); if (!b) return; gsPickDone(b.dataset.g); });
@@ -165,11 +167,12 @@ function openPicker() {
 }
 function gsPickDone(k) {
   if (k === 'stand') { gsStand(); return; }
-  if (k === 'tetris' || k === 'race') { gsOpen = false; openGame(k); }
+  if (k === 'gem') { gsOpen = false; openGem(); }
+  else if (k === 'tetris' || k === 'race') { gsOpen = false; openGame(k); }
 }
 addEventListener('keydown', e => {
   if (!gsOpen || gsFrame || !gs || !gs.sit) return;
-  if (e.key === '1') gsPickDone('tetris'); else if (e.key === '2') gsPickDone('race'); else if (e.key === 'Escape') gsStand(); else return;
+  if (e.key === '1') gsPickDone('tetris'); else if (e.key === '2') gsPickDone('race'); else if (e.key === '3') gsPickDone('gem'); else if (e.key === 'Escape') gsStand(); else return;
   e.preventDefault();
 });
 function openTetris() { openGame('tetris'); }
@@ -184,6 +187,7 @@ function openGame(kind) {
 }
 function closeTetris() {
   if (!gsOpen) return;
+  if (gs && gs.kind === 'gem') gemClose();
   gsOpen = false; gsEl.hidden = true; gsEl.innerHTML = ''; gsFrame = null; pressed.length = 0;
   try { refreshHud(); } catch (e) { /* 略過 */ }
 }
@@ -259,7 +263,99 @@ window.addEventListener('message', e => {
   else if (d.t === 'tt-xp') gsXp(+d.logId | 0, String(d.car || ''));
   else if (d.t === 'tt-cos') gsCosSave(d);
   else if (d.t === 'tt-exit') closeTetris();
+  else if (gs && gs.kind === 'gem') {   // 寶石召喚師的訊息（後端代呼叫、即時對戰頻道、離開）
+    if (d.t === 'gem-rpc') gemRpc(d);
+    else if (d.t === 'gem-ch-open') gemChOpen(String(d.id || ''));
+    else if (d.t === 'gem-ch-send') gemChSend(d.m);
+    else if (d.t === 'gem-ch-close') gemChClose();
+    else if (d.t === 'gem-exit') closeTetris();
+  }
 });
+
+
+/* ---------- 寶石召喚師（嵌入 gem.html）---------- */
+const GEM_KEY = 'dsp_save_v1', GEM_UID_KEY = 'dsp_save_uid';   // 遊戲自己的存檔 key（同網域，iframe 直接讀寫 localStorage）；UID_KEY 記錄這份存檔是誰的
+let gemTok = 0, gemCloudOk = false, gemSaved = '', gemSyncTimer = 0;
+const gemDelay = ms => new Promise(r => setTimeout(r, ms));
+/* 開遊戲前：把雲端存檔放進 localStorage。沒有雲端存檔就沿用本機的（會在下一次同步時上傳）；本機存檔是別的帳號的就丟掉重新開始 */
+async function gemLoadSave() {
+  gemCloudOk = false; gemSaved = '';
+  let r = null, ok = false;
+  try { r = await rpc('gem_save_get'); ok = true; } catch (e) { if (gsMissing(e)) { /* 後端還沒裝：只存本機 */ } else console.warn('gem_save_get', e); }
+  try {
+    if (r && r.save) {
+      const j = JSON.stringify(r.save);
+      localStorage.setItem(GEM_KEY, j); localStorage.setItem(GEM_UID_KEY, myUid); gemSaved = j; gemCloudOk = true;
+    } else {
+      const owner = localStorage.getItem(GEM_UID_KEY);
+      if (owner && owner !== myUid) localStorage.removeItem(GEM_KEY);   // 這台裝置上是別的帳號的存檔，不要混在一起
+      localStorage.setItem(GEM_UID_KEY, myUid);
+      gemCloudOk = ok;   // 讀取成功但還沒有存檔：之後上傳；讀取失敗就先不上傳，免得用舊資料蓋掉雲端
+    }
+  } catch (e) { /* localStorage 不能用就算了 */ }
+}
+async function gemPush() {
+  if (!gemCloudOk) return;
+  let cur = null;
+  try { cur = localStorage.getItem(GEM_KEY); if (localStorage.getItem(GEM_UID_KEY) !== myUid) return; } catch (e) { return; }
+  if (!cur || cur === gemSaved) return;
+  try { await rpc('gem_save_put', { p_save: JSON.parse(cur) }); gemSaved = cur; }
+  catch (e) { if (gsMissing(e)) gemCloudOk = false; }
+}
+async function openGem() {
+  if (gsOpen || !gs) return;
+  gsOpen = true; pressed.length = 0; actHeld = false; gs.kind = 'gem'; gsFrame = null;
+  const tok = ++gemTok;
+  gsEl.innerHTML = '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#cfd2ee;font-weight:800;font-size:16px">載入寶石召喚師…</div>'; gsEl.hidden = false;
+  await Promise.race([gemLoadSave(), gemDelay(6000)]);
+  if (tok !== gemTok || !gsOpen || !gs || gs.kind !== 'gem') return;   // 載入的時候已經站起來了
+  gsFrame = document.createElement('iframe');
+  gsFrame.src = 'gem.html?embed=1&v=gs1';
+  gsFrame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;background:#0b140e';
+  gsFrame.setAttribute('allow', 'fullscreen');
+  gsEl.innerHTML = ''; gsEl.appendChild(gsFrame);
+  clearInterval(gemSyncTimer); gemSyncTimer = setInterval(gemPush, 10000);
+}
+function gemClose() {
+  gemTok++; clearInterval(gemSyncTimer); gemSyncTimer = 0;
+  gemChClose();
+  gemPush();   // 離開前最後一次上傳（localStorage 的內容 iframe 拆掉後還在）
+}
+/* 後端代呼叫：只放行 gem_ 開頭的函式，用農場玩家自己的登入身分 */
+async function gemRpc(d) {
+  const id = d && d.id;
+  const fail = err => gsPost({ t: 'gem-rpc-res', id, ok: false, err: String(err || 'error').slice(0, 120) });
+  if (!d || typeof d.fn !== 'string' || !/^gem_[a-z_]{1,40}$/.test(d.fn)) { fail('bad_fn'); return; }
+  const args = (d.args && typeof d.args === 'object') ? d.args : {};
+  try { if (JSON.stringify(args).length > 20000) { fail('too_big'); return; } } catch (e) { fail('bad_args'); return; }
+  try {
+    const data = await rpc(d.fn, args);
+    if (data && typeof data.farm_coins === 'number' && me) { me.coins = data.farm_coins; try { refreshHud(); } catch (e) { /* 略過 */ } }   // 兌換鑽石後同步農場金幣顯示
+    gsPost({ t: 'gem-rpc-res', id, ok: true, data });
+  }
+  catch (e) { fail((e && (e.message || e.msg)) || e); }
+}
+/* 即時對戰的頻道：一場一個（gem:<配對 id>），只有被配到的兩個人知道名稱；對方離開時由這裡補送 bye */
+let gemCh = null, gemChId = '';
+function gemChOpen(id) {
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !sb) return;
+  gemChClose();
+  gemChId = id;
+  const tok = id, ch = sb.channel('gem:' + id, { config: { broadcast: { self: false, ack: false } } });
+  ch.on('broadcast', { event: 'm' }, ({ payload }) => { if (gemChId === tok && payload && typeof payload === 'object') gsPost({ t: 'gem-in', m: payload }); });
+  ch.subscribe();
+  gemCh = ch;
+}
+function gemChSend(m) {
+  if (!gemCh || !m || typeof m !== 'object') return;
+  try { if (JSON.stringify(m).length > 20000) return; gemCh.send({ type: 'broadcast', event: 'm', payload: m }); } catch (e) { /* 略過 */ }
+}
+function gemChClose() {
+  const ch = gemCh; if (!ch) return;
+  gemCh = null; gemChId = '';
+  const done = () => { try { sb.removeChannel(ch); } catch (e) { /* 略過 */ } };
+  try { Promise.resolve(ch.send({ type: 'broadcast', event: 'm', payload: { k: 'bye' } })).then(done, done); } catch (e) { done(); }
+}
 
 /* ---------- 畫面 ---------- */
 function drawGameBldg(now, lit) {
