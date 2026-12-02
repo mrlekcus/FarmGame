@@ -1,0 +1,16 @@
+{
+  "name": "寶石召喚師 Gem Summoners",
+  "short_name": "寶石召喚師",
+  "description": "連線召喚怪獸、跨河對決的益智戰術遊戲。",
+  "start_url": "../gem.html",
+  "scope": "../",
+  "display": "standalone",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    { "src": "gem-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "gem-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

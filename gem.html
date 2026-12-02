@@ -6,6 +6,12 @@
   <title>寶石召喚師 Gem Summoners</title>
   <meta name="description" content="連線召喚怪獸、跨河對決的益智戰術遊戲。" />
   <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="app/gem-manifest.json" />
+  <link rel="apple-touch-icon" href="app/gem-icon-180.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="寶石召喚師" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta property="og:title" content="寶石召喚師 Gem Summoners" />
   <meta property="og:description" content="連線召喚怪獸、跨河對決的益智戰術遊戲。" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231e1b4b'/%3E%3Cpath d='M32 8l9 16 15 3-11 12 3 17-16-8-16 8 3-17L8 27l15-3z' fill='%23fde047' stroke='%23f59e0b' stroke-width='2'/%3E%3C/svg%3E" />
@@ -2597,13 +2603,31 @@ function saAccountHtml() {
   const nm = String((SA && SA.email) || '').split('@')[0].replace(/\.gem$/, '').replace(/[^a-z0-9_.]/g, '');
   return `<div style="font-weight:800;margin:14px 0 6px">帳號</div>
     <div style="font-size:13px;color:#cbd5e1">已登入：<b>${nm}</b>　進度自動存在雲端。</div>
-    <div style="margin-top:10px">${saveBtn('登出', 'saLogout()', '#475569')}</div><div style="height:20px"></div>`;
+    <div style="margin-top:10px">${saveBtn('登出', 'saLogout()', '#475569')}</div>${pwaHtml()}<div style="height:20px"></div>`;
 }
 async function saLogout() {
   SAVE_LOCK = false; persist();
   try { if (SA) await SA.push(); await SA.sb.auth.signOut(); } catch (e) { /* 略過 */ }
   try { sessionStorage.removeItem('gem_sa_synced'); } catch (e) { /* 略過 */ }
   SAVE_LOCK = true; location.reload();
+}
+// ---- 安裝成 App ----
+let PWA_EVT = null;
+const PWA_STANDALONE = (() => { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true; } catch (e) { return false; } })();
+if (!EMBED) {
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); PWA_EVT = e; });
+  window.addEventListener('appinstalled', () => { PWA_EVT = null; });
+}
+async function pwaInstall() {
+  if (PWA_EVT) { try { PWA_EVT.prompt(); await PWA_EVT.userChoice; } catch (e) { /* 略過 */ } PWA_EVT = null; return; }
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  alert(ios ? '請用 Safari 開啟，按下方的「分享」圖示，選「加入主畫面」。' : '請按瀏覽器選單，選「安裝應用程式」或「加到主畫面」。');
+}
+function pwaHtml() {
+  if (EMBED || PWA_STANDALONE) return '';
+  return `<div style="font-weight:800;margin:14px 0 6px">安裝成 App</div>
+    <div style="font-size:13px;color:#cbd5e1">加到主畫面後可以全螢幕玩，像一般 App 一樣開啟。</div>
+    <div style="margin-top:10px">${saveBtn('安裝', 'pwaInstall()', '#b45309')}</div>`;
 }
 saGate();
 function netKey() {
@@ -2915,9 +2939,37 @@ function simBoard() {
     return { name, pts, av: 'c:' + cid, frame: 't' + ti, title: TIERS[ti].n + '召喚師' };
   });
 }
+function lbHash(a, b) { let h = (Math.imul(a + 1, 374761393) + Math.imul(b + 1, 668265263)) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; h ^= h >>> 16; return (h >>> 0) / 4294967296; }
+function aiBoard() {
+  const sid = rk().season || seasonId(); let sh = 0; for (const ch of sid) sh = (sh * 31 + ch.charCodeAt(0)) >>> 0;
+  const now = new Date(), D = Math.floor((now.getTime() - now.getTimezoneOffset() * 60000) / 86400000), dm = now.getDate(), N = SIM_NAMES.length;
+  const pts = (i, d, m) => { const base = Math.round(1100 * Math.pow(1 - i / N, 1.7)); return Math.max(0, Math.round(base * (0.7 + 0.3 * Math.min(Math.max(m, 1), 30) / 30) + (lbHash(i, d + sh) - 0.5) * 2 * (base * 0.035 + 14))); };
+  return SIM_NAMES.map((name, i) => {
+    const p = pts(i, D, dm), ti = tierOf(p), cid = CARDS[Math.floor(lbHash(i, 7 + sh) * CARDS.length)].id;
+    return { name, pts: p, yp: pts(i, D - 1, dm - 1), ai: true, av: 'c:' + cid, frame: 't' + ti, title: TIERS[ti].n + '召喚師' };
+  });
+}
+function lbDeltas(list, mine) {
+  try {
+    const all = list.slice(); if (mine && !all.some(e => e.me)) all.push(mine.e);
+    const rank = {}; list.forEach((e, i) => { rank[e.name] = i + 1; }); if (mine) rank[mine.e.name] = mine.rank;
+    const yb = all.map(e => ({ k: e.name, p: e.ai ? e.yp : e.pts })).sort((a, b) => b.p - a.p), fb = {}; yb.forEach((x, i) => { fb[x.k] = i + 1; });
+    const now = new Date(), day = now.getFullYear() + '-' + (now.getMonth() + 1) + '-' + now.getDate();
+    let st = null; try { st = JSON.parse(localStorage.getItem('gem_lb_v1') || 'null'); } catch (e) { /* 略過 */ }
+    if (!st || !st.cur) st = { cur: null, prev: null };
+    if (!st.cur || st.cur.day !== day) { st.prev = st.cur; st.cur = { day, r: {} }; }
+    st.cur.r = rank; try { localStorage.setItem('gem_lb_v1', JSON.stringify(st)); } catch (e) { /* 略過 */ }
+    const pr = st.prev && st.prev.r || {};
+    all.forEach(e => { const was = pr[e.name] != null ? pr[e.name] : fb[e.name], now2 = rank[e.name]; if (was != null && now2 != null) e.dr = was - now2; });
+  } catch (e) { /* 略過 */ }
+}
+function lbArrow(e) {
+  if (e.dr == null) return '';
+  return e.dr > 0 ? `<div style="font-size:10px;color:#4ade80">▲${e.dr}</div>` : e.dr < 0 ? `<div style="font-size:10px;color:#f87171">▼${-e.dr}</div>` : '<div style="font-size:10px;color:#94a3b8">–</div>';
+}
 function boardRow(e, rank) {
   const ti = tierOf(e.pts), medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : rank;
-  return `<div class="lb-row" style="${e.me ? 'border:2px solid #fde047;background:#3b2f0b' : ''}"><div style="width:30px;flex:none;text-align:center;font-weight:900;font-size:${typeof medal === 'string' && rank <= 3 ? 20 : 13}px">${medal}</div>${avatarHtml(e.av, e.frame, 34)}
+  return `<div class="lb-row" style="${e.me ? 'border:2px solid #fde047;background:#3b2f0b' : ''}"><div style="width:30px;flex:none;text-align:center;font-weight:900;font-size:${typeof medal === 'string' && rank <= 3 ? 20 : 13}px">${medal}${lbArrow(e)}</div>${avatarHtml(e.av, e.frame, 34)}
     <div style="flex:1;min-width:0"><div style="font-weight:800;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escH(e.name)}${e.me ? '（你）' : ''}</div><div style="font-size:10px;color:#94a3b8">${escH(e.title)}</div></div>
     <div style="text-align:right;flex:none;font-size:12px;font-weight:800">${TIERS[ti].ic} ${e.pts}</div></div>`;
 }
@@ -2941,8 +2993,10 @@ async function openBoard() {
       note = '線上排行榜。上榜會公開你的名稱、頭像、稱號、分數和出戰牌組。';
     } catch (e) { console.warn(e); note = '連不上伺服器，以下暫時顯示模擬名單。'; }
   } else note = '目前是模擬名單（電腦角色，不是真人玩家）。';
+  if (list) { const ai = aiBoard(); if (mine) mine.rank += ai.filter(a => a.pts > mine.e.pts).length; list = list.concat(ai).sort((a, b) => b.pts - a.pts); }
   if (!pop.isConnected) return;
-  if (!list) { list = simBoard().concat(meEntry()).sort((a, b) => b.pts - a.pts || (a.me ? 1 : -1)); const i = list.findIndex(e => e.me); mine = { e: list[i], rank: i + 1 }; }
+  if (!list) { list = aiBoard().concat(meEntry()).sort((a, b) => b.pts - a.pts || (a.me ? 1 : -1)); const i = list.findIndex(e => e.me); mine = { e: list[i], rank: i + 1 }; }
+  lbDeltas(list, mine);
   pop.querySelector('#lb-note').textContent = note;
   pop.querySelector('#lb-list').innerHTML = list.map((e, i) => boardRow(e, i + 1)).join('') || '<div style="text-align:center;color:#94a3b8;padding:20px">本季還沒有人上榜</div>';
   pop.querySelector('#lb-me').innerHTML = mine ? boardRow(mine.e, mine.rank) : '<div style="font-size:12px;color:#94a3b8;padding:6px;text-align:center">打一場排位賽後就會上榜</div>';
