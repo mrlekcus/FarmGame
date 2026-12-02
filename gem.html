@@ -2891,8 +2891,10 @@ function cleanDeck(d) {
   const out = d.map((x, el) => { const c = x && Object.prototype.hasOwnProperty.call(CARD, x.id) ? CARD[x.id] : null; return c && c.el === el ? { c, lv: Math.max(GR[c.g].lv, Math.min(MAXLV, Math.floor(+x.lv) || 1)) } : null; });
   return out.every(Boolean) ? out : null;
 }
+const SHADOW_CHANCE = 0.1;   // 找得到影子時，真的拿來當對手的機率（0 到 1；想多一點影子就調高）
 async function fetchShadow() {
   const r = rk(); if (!netOn() || rankEase(r)) return null;   // 連敗保護時固定配較弱的 AI
+  if (Math.random() >= SHADOW_CHANCE) return null;   // 大部分時候配 AI，只有一部分配到真人的影子
   const tier = pickOppTier(r);
   try {
     const raw = await sbRpc('gem_find_shadow', { p_min: TIERS[tier].min, p_max: TIERS[tier + 1] ? TIERS[tier + 1].min - 1 : 99999, p_acc_lv: accLv() });
