@@ -2460,6 +2460,16 @@ window.addEventListener('message', e => {
   if (d.t === 'gem-rpc-res') { const w = BR.wait[d.id]; if (!w) return; clearTimeout(w.t); delete BR.wait[d.id]; if (d.ok) w.res(d.data); else w.rej(new Error(String(d.err || 'error'))); }
   else if (d.t === 'gem-in') liveOnMsg(d.m);
 });
+if (EMBED) setTimeout(() => {
+  bridgeRpc('gem_gm_check', {}, 8000).then(r => { GMFARM = !!(r && r.gm); }).catch(() => {});
+  bridgeRpc('gem_grant_claim', {}, 8000).then(r => {
+    const g = (r && r.gold) | 0, d = (r && r.dia) | 0; if (g <= 0 && d <= 0) return;
+    SAVE.gold = (SAVE.gold || 0) + g; SAVE.dia = (SAVE.dia || 0) + d; persist();
+    document.querySelectorAll('[data-res]').forEach(e => { try { e.textContent = resVal(e.getAttribute('data-res')); } catch (x) {} });
+    const lines = []; if (g > 0) lines.push('金幣 +' + g.toLocaleString()); if (d > 0) lines.push('鑽石 +' + d.toLocaleString());
+    showLines('收到管理員的禮物', lines);
+  }).catch(() => {});
+}, 1500);
 async function sbRpc(fn, body, ms = 4000) {
   if (EMBED) return bridgeRpc(fn, body, ms);
   const c = new AbortController(), timer = setTimeout(() => c.abort(), ms);
@@ -3144,12 +3154,41 @@ function gmGrant(kind, sign) {
   note(`${kind === 'gold' ? '金幣' : '鑽石'}${d > 0 ? '+' : ''}${d}，目前 ${resVal(kind)}`);
 }
 function gmOff() { SAVE.gmOn = false; persist(); closePop('save-pop'); const e = document.getElementById('gm-panel'); if (e) e.remove(); }
+let GMFARM = false;
+function gmNote(t, bad) { const e = document.getElementById('gm-note'); if (e) { e.style.color = bad ? '#fca5a5' : '#86efac'; e.textContent = t; } }
+function gmSend(kind) {
+  const u = (document.getElementById('gm-to').value || '').trim(), el = document.getElementById('gm-send-n'), n = Math.floor(+(el && el.value));
+  if (!u) return gmNote('請輸入玩家帳號', true);
+  if (!Number.isFinite(n) || n <= 0 || n > 1e7) return gmNote('請輸入 1 ~ 10000000 的數字', true);
+  document.querySelectorAll('.gm-send').forEach(b => b.disabled = true);
+  gmNote('發送中…');
+  bridgeRpc('gem_gm_grant', { p_user: u, p_kind: kind, p_n: n }, 9000)
+    .then(r => gmNote('已發給 ' + r.to + '：' + (kind === 'gold' ? '金幣' : '鑽石') + ' +' + r.n + '（對方下次打開寶石召喚師時收到）'))
+    .catch(e => { const m = String((e && e.message) || ''); gmNote(/user_not_found/.test(m) ? '找不到這個玩家帳號' : /not_gm/.test(m) ? '這個帳號不是 GM' : '發送失敗（' + m.slice(0, 50) + '）', true); })
+    .finally(() => document.querySelectorAll('.gm-send').forEach(b => b.disabled = false));
+}
+function gmRestartAsk() {
+  savePop(`<b style="font-size:17px">重新玩過？</b><div style="margin:8px 0;color:#cbd5e1;font-size:13px;line-height:1.7">會清掉你這個帳號的寶石召喚師進度（金幣、鑽石、卡片、排位分數、教學），從頭開始。排行榜名片會在下次打排位時更新。</div>
+    <div id="save-note" style="min-height:0"></div>${saveBtn('取消', "closePop('save-pop')", '#475569')}<div style="height:12px"></div>${saveBtn('清掉重玩', 'gmRestartDo()', '#dc2626')}`);
+}
+function gmRestartDo() {
+  const go = () => doWipe();
+  if (EMBED) bridgeRpc('gem_save_reset', {}, 6000).then(go).catch(e => { const n = document.getElementById('save-note'); if (n) n.textContent = '重置失敗（' + String((e && e.message) || '').slice(0, 50) + '）'; });
+  else go();
+}
+function gmExtraHtml() {
+  const inp = (id, ph, type, w) => `<input id="${id}" type="${type}" ${type === 'number' ? 'inputmode="numeric" min="1"' : ''} placeholder="${ph}" style="${w}box-sizing:border-box;background:#020617;color:#fff;border:2px solid #475569;border-radius:8px;padding:8px;font-size:14px">`;
+  return `<div style="margin-top:10px;border-top:1px dashed #fde04788;padding-top:10px"><div style="font-weight:800;color:#fde047;font-size:13px">發給指定玩家</div>
+    <div style="display:flex;gap:6px;margin-top:6px">${inp('gm-to', '玩家帳號（農場 username）', 'text', 'flex:1;min-width:0;')}${inp('gm-send-n', '數量', 'number', 'width:84px;flex:none;')}</div>
+    <div style="display:flex;gap:6px;margin-top:6px"><button class="gm-send" onclick="gmSend('gold')" style="${BTN}flex:1;background:#16a34a;padding:8px 4px">發金幣</button><button class="gm-send" onclick="gmSend('dia')" style="${BTN}flex:1;background:#2563eb;padding:8px 4px">發鑽石</button></div>
+    <button onclick="gmRestartAsk()" style="${BTN}width:100%;background:#991b1b;margin-top:10px">重新玩過（清掉自己的進度）</button></div>`;
+}
 function gmPanelHtml() {
-  if (!SAVE.gmOn) return '';
+  if (!SAVE.gmOn && !(EMBED && GMFARM)) return '';
   const inp = k => `<input id="gm-${k}" type="number" inputmode="numeric" min="1" value="1000" style="flex:1;min-width:0;box-sizing:border-box;background:#020617;color:#fff;border:2px solid #475569;border-radius:8px;padding:8px;font-size:14px">`;
   const row = (k, ic) => `<div style="display:flex;gap:6px;align-items:center;margin-top:6px"><span style="flex:none">${ic}</span>${inp(k)}<button onclick="gmGrant('${k}',1)" style="${BTN}flex:none;background:#16a34a;padding:8px 12px">發放</button><button onclick="gmGrant('${k}',-1)" style="${BTN}flex:none;background:#991b1b;padding:8px 12px">扣除</button></div>`;
   return `<div id="gm-panel" style="margin-top:14px;border:2px dashed #fde047;border-radius:10px;padding:10px"><div style="font-weight:800;color:#fde047">GM 面板</div>
-    ${row('gold', '💰')}${row('dia', diaSvg(18))}<div id="gm-note" style="min-height:20px;margin-top:6px;font-size:12px;color:#86efac"></div>
+    ${row('gold', '💰')}${row('dia', diaSvg(18))}<div id="gm-note" style="min-height:20px;margin-top:6px;font-size:12px;color:#86efac"></div>${EMBED ? gmExtraHtml() : ''}
     <button onclick="gmOff()" style="${BTN}width:100%;background:#475569;margin-top:4px">關閉 GM 帳號</button></div>`;
 }
 function checkImport() {
