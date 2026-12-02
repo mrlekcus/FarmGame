@@ -337,6 +337,7 @@ function enterPlaza(info) {
   startNet(info.room, true);
   clearInterval(pingTimer);
   pingTimer = setInterval(async () => {
+    if (typeof idleRest !== 'undefined' && idleRest) return;   // 休息中不送心跳（idle.js）
     try {
       const alive = await rpc('village_ping');
       if (!alive && roomInfo && scene === 'plaza') {                 // 太久沒心跳被移出了，重新登記
