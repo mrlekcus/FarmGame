@@ -1854,6 +1854,8 @@ const TUT_STEPS = [
   { t: '連 5 顆做技能寶石', d: '這次連滿 <b>5 顆</b>同色。連線越長，怪獸越強；<b>連 5 顆以上</b>還會生成技能寶石。', need: '這次要連滿 5 顆同色寶石' },
   { t: '看看技能寶石', d: '剛剛產生了<b>技能寶石</b>（金框、中間有角色頭像）。<b>點一下</b>它，查看這是哪位角色的技能。', need: '先點一下發亮的技能寶石' },
   { t: '發動技能', d: '連線<b>經過技能寶石</b>，就會發動它的技能。把它連進這 3 顆同色寶石裡。', need: '連線要經過發亮的技能寶石' },
+  { t: '叛變①：看牠怎麼叛變', demo: true, d: '你消石時，<b>對面的怪獸會跟著往下掉過河</b>；掉進你的半場，就<b>歸順成你的怪獸</b>（帶紅色「叛」徽章）。', need: '先看完上面的示範，再按「我懂了，下一步」' },
+  { t: '叛變②：自己消一次', d: '上方這隻敵怪貼著河邊（亮圈）。從<b>牠正下方那顆</b>開始，往左連 <b>3 顆</b>同色，把牠下面的寶石消掉，看牠叛變。', need: '要從怪獸正下方那顆開始，往左連 3 顆同色寶石' },
   { t: '叛變角色合成', d: '場上有一隻帶紅色<b>「叛」徽章</b>的怪獸：它是<b>敵方叛變過來</b>的，仍是原本的角色。從 <b>5 顆同色寶石</b>連到它再放開——拖曳時終點旁會<b>預告結果</b>：合成後<b>還是它</b>，並做出<b>它的魔法技能寶石</b>（帶「敵」標記）。', need: '要連 5 顆同色寶石，最後連到「叛」怪獸' },
   { t: '教學完成', end: true }
 ];
@@ -1883,7 +1885,7 @@ function tutLayout(chain, color) {
 }
 function tutSetup() {
   state.aiHp = MAX_HP; state.playerHp = MAX_HP;
-  const s = TUT.step;
+  const s = TUT.step; TUT.focus = []; TUT.skillInfo = null;
   if (s === 0) { const ch = tutLine(3); tutLayout(ch, 1); TUT.hint = ch; }
   else if (s === 1) { const ch = tutLine(5); tutLayout(ch, 0); TUT.hint = ch; }
   else if (s === 2) {
@@ -1902,10 +1904,19 @@ function tutSetup() {
       pick.forEach(p => { state.grid[p.row][p.col] = createGem(false, g.color); });
       TUT.hint = pick.length === 2 ? [pick[0], sk, pick[1]] : [sk];
     } else TUT.hint = [];
-  } else if (s === 4) { tutDefectSetup(); } else TUT.hint = [];
+  } else if (s === 5) { tutDefectMake(); } else if (s === 6) { tutDefectSetup(); } else TUT.hint = [];
   TUT.warn = ''; TUT.wait = false; tutRender();
 }
 function tutDefectSetup() {   // 場上放一隻「叛變來的敵方角色」，旁邊排 5 顆同色寶石
+  const ex = state.units.find(u => u.owner === 'player' && isDefected(u) && u.power > 0);   // 上一步親手造出來的那隻
+  if (ex) {
+    const r1 = ex.row + 1, freeRow = r1 < TOTAL_ROWS && ex.col === COLS - 1 && Array.from({ length: COLS }, (_, k) => k).every(k => !getUnitAt(r1, k) && !(state.grid[r1][k] && state.grid[r1][k].isSkill));
+    if (freeRow) {
+      const cs = Array.from({ length: COLS }, (_, k) => ({ row: r1, col: k }));
+      tutLayout(cs, ex.element); TUT.hint = [...cs, { row: ex.row, col: ex.col }]; return;
+    }
+    ex.power = 0; ex.merged = true; removeDeadUnits();   // 位置不合：收掉牠，改用原本的擺法
+  }
   const pid = e => { try { return deckCard('player', e).c.id; } catch (er) { return null; } };
   let el = [2, 3, 0, 1].find(e => AIDECK[e] && AIDECK[e].c && AIDECK[e].c.id !== pid(e));
   if (el == null) el = 2;
@@ -1945,8 +1956,8 @@ function tutRender() {
         <div style="display:flex;gap:8px"><span>🏹</span><span>召喚後怪獸會<b>自動跨河攻擊</b>：優先打敵方戰力最高的怪獸，沒怪就打主堡。</span></div>
         <div style="display:flex;gap:8px;margin-top:4px"><span>🔄</span><span>消石會讓對面的寶石與怪獸掉過河；<b>敵怪掉進你的半場就會叛變</b>成你的（角色與魔法照舊，帶「叛」徽章；用它合成可做出它的魔法）。</span></div>
         <div style="display:flex;gap:8px;margin-top:4px"><span>⭐</span><span>從怪獸開始拖到另一隻<b>同屬性怪獸</b>，可以合成變強。</span></div>
-        <div style="display:flex;gap:8px;margin-top:4px"><span>💰</span><span>${SAVE.tutDone ? '教學獎勵只在第一次發放' : '完成教學獎勵 <b>金幣 +30</b>'}</span></div></div>
-      <button id="tut-go" style="${BTN}pointer-events:auto;width:100%;background:linear-gradient(#4ade80,#16a34a);font-size:17px;padding:10px;border-color:#14532d">${SAVE.tutDone ? '回主頁' : '開始對戰'}</button>`;
+        <div style="display:flex;gap:8px;margin-top:4px"><span>💰</span><span>${tutNoReward() ? '重溫教學沒有獎勵' : '完成教學獎勵 <b>金幣 +30</b>'}</span></div></div>
+      <button id="tut-go" style="${BTN}pointer-events:auto;width:100%;background:linear-gradient(#4ade80,#16a34a);font-size:17px;padding:10px;border-color:#14532d">${tutNoReward() ? '回主頁' : '開始對戰'}</button>`;
     document.getElementById('tut-go').onclick = () => tutFinish(true);
     return;
   }
@@ -1954,9 +1965,15 @@ function tutRender() {
   b.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><div style="display:flex;gap:4px;align-items:center">${dots}</div>
       <button id="tut-skip" style="pointer-events:auto;background:none;border:0;color:#94a3b8;font-size:12px;padding:2px 4px">略過教學</button></div>
     <div style="margin-top:6px;font-weight:800;font-size:15px;color:#fde047">${TUT.step + 1}／${TUT_STEPS.length - 1}　${S.t}</div>
-    <div style="margin-top:3px;font-size:13px;line-height:1.55">${S.d}</div>
-    <div id="tut-warn" style="margin-top:4px;font-size:12px;font-weight:800;color:#fca5a5;min-height:0">${TUT.warn || ''}</div>`;
+    <div style="margin-top:3px;font-size:13px;line-height:1.55">${TUT.skillInfo && TUT.step === 2 ? TUT.skillInfo : S.d}</div>
+    ${S.demo ? tutDemoHtml() : ''}
+    <div id="tut-warn" style="margin-top:4px;font-size:12px;font-weight:800;color:#fca5a5;min-height:0">${TUT.warn || ''}</div>${S.demo || (TUT.skillInfo && TUT.step === 2) ? `<button id="tut-ok" style="${BTN}pointer-events:auto;margin-top:8px;width:100%;background:linear-gradient(#4ade80,#16a34a);font-size:14px;padding:7px;border-color:#14532d">我懂了，下一步</button>` : ''}`;
   document.getElementById('tut-skip').onclick = () => tutFinish(false);
+  const okBtn = document.getElementById('tut-ok'); if (okBtn) okBtn.onclick = () => {
+    if (!TUT.active) return;
+    if (TUT.skillInfo && TUT.step === 2) { TUT.skillInfo = null; sfx.convert(); tutNext(); }
+    else if (!TUT.wait && TUT_STEPS[TUT.step] && TUT_STEPS[TUT.step].demo) { sfx.convert(); tutNext(); }
+  };
 }
 function tutNudge(extra) {
   const S = TUT_STEPS[TUT.step]; if (!S || S.end) return;
@@ -1971,18 +1988,25 @@ function tutAccept(chain) {
   if (s === 0) return chain.length >= 3;
   if (s === 1) return chain.length >= 5;
   if (s === 3) return chain.length >= 3 && hasSkill;
-  if (s === 4) return chainHasUnit(chain) && chain.filter(p => !getUnitAt(p.row, p.col)).length >= SKILL_GEM_MIN;
+  if (s === 5) return chain.length >= 3 && chain[0].row === ROWS_PER_HALF && chain[0].col === COLS - 1;
+  if (s === 6) return chainHasUnit(chain) && chain.filter(p => !getUnitAt(p.row, p.col)).length >= SKILL_GEM_MIN;
   return false;
 }
-function startTutorial() {
+function replayTutorial() {   // 設定頁的「重溫新手教學」：一律沒有獎勵
+  const d = document.getElementById('deck-modal'); if (d) d.style.display = 'none';
+  startTutorial(true);
+}
+function tutNoReward() { return !!(SAVE.tutDone || TUT.replay); }
+function startTutorial(replay) {
   const m = document.getElementById('home-modal'); if (m) m.style.display = 'none';
+  TUT.replay = !!replay;
   initGame();
   TUT.active = true; TUT.step = 0; TUT.hint = []; TUT.warn = '';
   tutSetup();
 }
 function tutFinish(reward) {
   tutStop();
-  if (SAVE.tutDone) { initGame(); renderHome(); return; }   // 重玩教學：沒有獎勵，也不開練習賽
+  if (tutNoReward()) { TUT.replay = false; initGame(); renderHome(); return; }   // 重玩教學：沒有獎勵，也不開練習賽
   SAVE.tutDone = true; SAVE.newbieWin = true;               // newbieWin：新手首勝獎勵尚未領取（只會設定這一次）
   if (reward) SAVE.gold += 30;
   persist();
@@ -1990,12 +2014,51 @@ function tutFinish(reward) {
 }
 document.head.insertAdjacentHTML('beforeend', '<style>@keyframes tutShake{0%,100%{transform:translateX(-50%)}25%{transform:translateX(calc(-50% - 6px))}75%{transform:translateX(calc(-50% + 6px))}}</style>');
 
+document.head.insertAdjacentHTML('beforeend', '<style>@keyframes tutDemoF{0%,30%{opacity:1}36%,94%{opacity:.3}100%{opacity:1}}</style>');
+function tutPopTop() {   // 教學中：技能說明放在教學框正下方，避免被蓋住（沒有教學框時 6px）
+  try {
+    const tb = document.getElementById('tut-bubble'), bw = document.getElementById('board-wrapper');
+    if (TUT.active && tb && bw) return Math.round(tb.getBoundingClientRect().bottom - bw.getBoundingClientRect().top + 6);
+  } catch (e) { /* 略過 */ }
+  return 6;
+}
+function tutSkillInfoHtml(row, col) {   // 第 3 步：點了技能寶石後，教學框裡直接顯示這顆的技能內容
+  const g = state.grid[row][col], { c, lv } = g.card || deckCard('player', g.color), el = ELEMENTS[c.el], gr = GR[c.g];
+  const desc = c.desc.replace(/Lv(×(\d+))?/g, (m, a, n) => n ? `Lv×${n}(=${lv * n})` : `Lv(=${lv})`);
+  return `這是<b>技能寶石</b>：連線<b>經過它</b>，就會發動這位角色的技能。<div style="margin-top:8px;border-left:4px solid ${el.color};padding-left:8px"><div style="display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:14px"><span style="display:flex;align-items:center;gap:5px">${spellIco(c.key, 24)} ${c.name}・${c.sk}</span><span style="color:${gr.col};font-size:11px">${c.g}　Lv.${lv}</span></div><div style="font-size:12px;color:#e2e8f0;margin-top:2px;line-height:1.5">${desc}</div></div>`;
+}
+function tutDemoHtml() {   // 叛變示範：3 格連環圖輪流亮起
+  const cell = ch => {
+    let st = 'width:22px;height:22px;border-radius:5px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;position:relative;color:#fff;font-weight:800;font-size:11px;background:#1e293b;', inner = '';
+    if (ch === 'r' || ch === 'R') st += 'background:#ef4444;' + (ch === 'R' ? 'box-shadow:0 0 0 2px #fde047;' : '');
+    else if (ch === 'M' || ch === 'N') { st += 'background:#ef4444;border:2px solid ' + (ch === 'N' ? '#fde68a' : '#fecaca') + ';'; inner = '怪' + (ch === 'N' ? '<span style="position:absolute;left:-5px;top:-5px;background:#b91c1c;border:1px solid #fff;border-radius:4px;font-size:9px;line-height:1;padding:1px 2px">叛</span>' : ''); }
+    return `<div style="${st}">${inner}</div>`;
+  };
+  const board = rows => '<div style="display:flex;flex-direction:column;gap:2px;align-items:center">' + rows.map(r => r === '~' ? '<div style="width:100%;height:8px;border-radius:4px;background:#0e7490"></div>' : '<div style="display:flex;gap:2px">' + [...r].map(cell).join('') + '</div>').join('') + '</div>';
+  const fr = [['消掉怪獸正下方的寶石', ['.M.', '~', '.R.']], ['怪獸跟著往下掉', ['...', '~', '.M.']], ['掉進你的半場，變成你的', ['...', '~', '.N.']]];
+  return '<div style="display:flex;gap:6px;margin-top:8px">' + fr.map((f, i) => `<div style="flex:1;text-align:center;font-size:11px;line-height:1.35;animation:tutDemoF 4.2s infinite;animation-delay:${i ? -(4.2 - 1.4 * i) : 0}s"><div style="font-weight:900;color:#fde047">${i + 1}</div>${board(f[1])}<div style="margin-top:4px">${f[0]}</div></div>`).join('') + '</div>';
+}
+function tutDefectMake() {   // 親手造叛變：敵怪貼在河邊最右欄，牠正下方那顆在 3 顆同色連線的起點
+  const pid = e => { try { return deckCard('player', e).c.id; } catch (er) { return null; } };
+  let el = [2, 3, 0, 1].find(e => AIDECK[e] && AIDECK[e].c && AIDECK[e].c.id !== pid(e)); if (el == null) el = 2;
+  const ac = (AIDECK[el] && AIDECK[el].c) ? AIDECK[el] : deckCard('player', el);
+  const ER = ROWS_PER_HALF - 1, EC = COLS - 1;
+  state.units.filter(u => u.owner === 'ai' || (u.owner === 'player' && isDefected(u))).forEach(u => { u.power = 0; u.merged = true; });
+  const cells = [0, 1, 2].map(k => ({ row: ROWS_PER_HALF, col: EC - k }));   // 從怪獸正下方開始往左，終點不在怪獸下方
+  cells.forEach(p => { const u = getUnitAt(p.row, p.col); if (u) { u.power = 0; u.merged = true; } const g = state.grid[p.row][p.col]; if (g && g.isSkill) state.grid[p.row][p.col] = null; });
+  removeDeadUnits();
+  state.grid[ER][EC] = null;
+  state.units.push({ id: state.nextUnitId++, owner: 'ai', origin: 'ai', element: el, card: ac, power: 4, row: ER, col: EC, freezeTurns: 0, animX: EC, animY: ER, recoilY: 0, hitFlash: 0, pop: 1 });
+  tutLayout(cells, (el + 2) % 4);
+  TUT.hint = cells; TUT.focus = [{ row: ER, col: EC }];
+}
+
 function drawTutorialOverlay() {
   if (!TUT.active || !TUT.hint.length || state.phase !== 'PLAYER_TURN') return;
-  const t = performance.now() / 1000, h = cellSize * 0.5, pts = TUT.hint.map(p => ({ x: getColLeftX(p.col) + h, y: getRowTopY(p.row) + h }));
+  const t = performance.now() / 1000, h = cellSize * 0.5, pts = TUT.hint.map(p => ({ x: getColLeftX(p.col) + h, y: getRowTopY(p.row) + h })), rings = pts.concat((TUT.focus || []).map(p => ({ x: getColLeftX(p.col) + h, y: getRowTopY(p.row) + h })));
   ctx.save();
   ctx.beginPath(); ctx.rect(-5000, -5000, 10000, 10000);
-  pts.forEach(p => { ctx.moveTo(p.x + h, p.y); ctx.arc(p.x, p.y, h, 0, Math.PI * 2, true); });
+  rings.forEach(p => { ctx.moveTo(p.x + h, p.y); ctx.arc(p.x, p.y, h, 0, Math.PI * 2, true); });
   ctx.clip('evenodd'); ctx.fillStyle = 'rgba(2,6,23,0.74)'; ctx.fillRect(-5000, -5000, 10000, 10000);
   ctx.restore();
   ctx.save();
@@ -2005,7 +2068,7 @@ function drawTutorialOverlay() {
   }
   const pulse = 1 + 0.06 * Math.sin(t * 6);
   ctx.lineWidth = 3; ctx.strokeStyle = '#fde047';
-  pts.forEach(p => { ctx.beginPath(); ctx.arc(p.x, p.y, h * 1.02 * pulse, 0, Math.PI * 2); ctx.stroke(); });
+  rings.forEach(p => { ctx.beginPath(); ctx.arc(p.x, p.y, h * 1.02 * pulse, 0, Math.PI * 2); ctx.stroke(); });
   ctx.font = `${Math.round(cellSize * 0.62)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   let fx, fy, a = 1;
   if (pts.length > 1) {
@@ -3508,6 +3571,7 @@ function settingsHtml() {
     <div style="margin:8px 0;background:#1e293b;border:1px dashed #475569;border-radius:10px;height:64px;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:12px;overflow:hidden"><span id="shake-pvt">點「試一下」預覽強度</span></div>
     <button onclick="testShake()" style="${BTN}width:100%;background:#7c3aed">試一下</button>
     ${sec('其他')}${row('命中頓幀', '打中時畫面凍結一瞬間', 'stop')}${row('閃光與彩帶', '閃光、暈邊、勝利彩帶', 'fx')}${row('音效', '', 'snd')}
+    ${sec('新手教學')}<div style="font-size:13px;color:#cbd5e1">重新看一次新手教學。<b>重溫不會發放任何獎勵</b>，也不影響你的進度。</div><div style="margin-top:10px">${saveBtn('📖 重溫新手教學', 'replayTutorial()', '#0369a1')}</div>
     ${gmPanelHtml()}${saveSectionHtml()}${pwaHtml()}<div style="height:20px"></div>`;
 }
 function setSet(k) {
@@ -5422,7 +5486,7 @@ function syncDragSkillInfo() {
   const pop = document.createElement('div');
   pop.id = 'skill-pop'; pop.dataset.drag = '1';
   const first = ELEMENTS[gems[0].color];
-  pop.style.cssText = `position:absolute;left:50%;transform:translateX(-50%);top:6px;width:min(94%,360px);z-index:15;pointer-events:none;background:#0f172af5;border:2px solid ${first.color};border-radius:12px;padding:6px 8px;box-shadow:0 0 18px ${first.color}aa,0 6px 18px rgba(0,0,0,.6);animation:dragPopIn .18s ease-out`;
+  pop.style.cssText = `position:absolute;left:50%;transform:translateX(-50%);top:${tutPopTop()}px;width:min(94%,360px);z-index:15;pointer-events:none;background:#0f172af5;border:2px solid ${first.color};border-radius:12px;padding:6px 8px;box-shadow:0 0 18px ${first.color}aa,0 6px 18px rgba(0,0,0,.6);animation:dragPopIn .18s ease-out`;
   const rows = gems.slice(0, 3).map(g => {
     const { c, lv } = g.card || deckCard('player', g.color);
     const el = ELEMENTS[c.el], gr = GR[c.g];
@@ -5455,6 +5519,7 @@ function hideSkillInfo() {
   clearTimeout(skillPopTimer);
 }
 function showSkillInfo(row, col) {
+  if (TUT.active && TUT.step === 2) return false;   // 教學第 3 步：說明直接顯示在教學框裡
   const g = state.grid[row] && state.grid[row][col];
   if (!g || !g.isSkill || getUnitAt(row, col)) return false;
   const owner = row >= ROWS_PER_HALF ? 'player' : 'ai';
@@ -5464,7 +5529,7 @@ function showSkillInfo(row, col) {
   hideSkillInfo();
   const pop = document.createElement('div');
   pop.id = 'skill-pop';
-  pop.style.cssText = `position:absolute;left:50%;transform:translateX(-50%);${row >= ROWS_PER_HALF ? 'top' : 'bottom'}:6px;width:min(92%,340px);z-index:15;pointer-events:none;background:${el.dark}f2;border:2px solid ${el.color};border-radius:12px;padding:8px 10px;box-shadow:0 6px 18px rgba(0,0,0,.6)`;
+  pop.style.cssText = `position:absolute;left:50%;transform:translateX(-50%);${row >= ROWS_PER_HALF ? 'top' : 'bottom'}:${row >= ROWS_PER_HALF ? tutPopTop() : 6}px;width:min(92%,340px);z-index:15;pointer-events:none;background:${el.dark}f2;border:2px solid ${el.color};border-radius:12px;padding:8px 10px;box-shadow:0 6px 18px rgba(0,0,0,.6)`;
   pop.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:13px">
       <span style="display:flex;align-items:center;gap:5px">${spellIco(c.key, 24)} ${c.name}・${c.sk}</span><span style="color:${gr.col};font-size:11px">${c.g}　Lv.${lv}</span></div>
     <div style="font-size:12px;color:#e2e8f0;margin-top:3px;line-height:1.5">${desc}</div>
@@ -5482,7 +5547,7 @@ canvas.addEventListener('click', (e) => {
 canvas.addEventListener('click', (e) => {
   if (!TUT.active || TUT.step !== 2 || TUT.wait || state.phase !== 'PLAYER_TURN') return;
   const pos = getAnyCellAtPoint(e.clientX, e.clientY), g = pos && state.grid[pos.row] && state.grid[pos.row][pos.col];
-  if (g && g.isSkill && pos.row >= ROWS_PER_HALF && !getUnitAt(pos.row, pos.col)) { TUT.wait = true; TUT.hint = []; sfx.convert(); setTimeout(tutNext, 2400); }
+  if (g && g.isSkill && pos.row >= ROWS_PER_HALF && !getUnitAt(pos.row, pos.col)) { TUT.wait = true; TUT.hint = []; sfx.convert(); TUT.skillInfo = tutSkillInfoHtml(pos.row, pos.col); tutRender(); }
 });
 
 function onPointerUp() {
