@@ -340,7 +340,7 @@ const LEG_CINE = { dragon: 'cin_dragon', tsunami: 'cin_tsunami', judge: 'cin_jud
 // 遊戲配置常數
 var LIVE = null;   // 即時對戰狀態（見 live_module：「即時對戰」區塊）
 const EMBED = /[?&]embed=1/.test(location.search) && window.parent !== window;   // 嵌在雷克斯農場的遊戲店裡玩
-let MAX_HP = 40;
+let MAX_HP = 40, MAX_HP_AI = 40;   // MAX_HP = 玩家（我方）主堡血量上限；MAX_HP_AI = 對手主堡血量上限（即時對戰兩者相同）
 // ===== 排位血量：低段位遇到高段位時，主堡血量直接跟「較高等級」那方走（雙方同血量，低等級才不會很快被打死）；改成 false = 舊制（即時對戰取較低等級、對 AI 用自己等級）=====
 const HP_FOLLOW_HIGHER = true;
 const TURN_SECONDS = 20;
@@ -791,7 +791,7 @@ const state = {
   grid: [], 
   units: [], 
   playerHp: MAX_HP,
-  aiHp: MAX_HP,
+  aiHp: MAX_HP_AI,
   phase: 'PLAYER_TURN', 
   turnTimeLeft: TURN_SECONDS,
   isDragging: false,
@@ -885,12 +885,15 @@ const fragNeed = (c, n) => Math.max(1, Math.round(FRAG0[n - 2] * GR[c.g].mul));
 let AIDECK = [];
 function setupBattle() {
   const L = accLv();
-  // 主堡血量跟較高等級走：即時對戰取兩人較高的等級（兩邊算出來要一樣才不會不同步）；排位對 AI 直接用 AI 自己的段位等級（可能比自己低）；非排位維持自己等級
-  const hpLv = !HP_FOLLOW_HIGHER ? (LIVE && LIVE.starting ? Math.min(L, LIVE.oppLv) : L)
-    : (LIVE && LIVE.starting) ? Math.max(L, LIVE.oppLv)
-    : AI_TIER != null ? aiLv()
-    : L;
-  MAX_HP = 30 + 10 * (hpLv - 1);
+  // 主堡血量跟較高等級走（各方獨立上限）：
+  //   即時對戰：雙方都取兩人較高的等級（兩邊算出來要一樣才不會不同步）
+  //   排位對 AI：AI 血量 = AI 自己的段位等級；玩家血量 = 自己等級與 AI 等級的較高者（高等級打低段位 AI 保留自己的血量，低等級打高段位 AI 補到跟 AI 一樣）
+  //   非排位：雙方都用自己的等級
+  const hpOf = lv => 30 + 10 * (lv - 1);
+  if (!HP_FOLLOW_HIGHER) { MAX_HP = MAX_HP_AI = hpOf(LIVE && LIVE.starting ? Math.min(L, LIVE.oppLv) : L); }
+  else if (LIVE && LIVE.starting) { MAX_HP = MAX_HP_AI = hpOf(Math.max(L, LIVE.oppLv)); }
+  else if (AI_TIER != null) { MAX_HP_AI = hpOf(aiLv()); MAX_HP = Math.max(hpOf(L), MAX_HP_AI); }
+  else { MAX_HP = MAX_HP_AI = hpOf(L); }
   state.boost = { player: 1, ai: 1 };
   const A = aiLv();
   const ok = g => g === 'C' || (g === 'R' && A >= 3) || (g === 'E' && A >= 6) || (g === 'L' && A >= 9);
@@ -942,7 +945,7 @@ function runCardSkill(owner, el, P, row, col, cardOv) {
     addFloatingText(2.5, en === 'ai' ? 0.4 : 9.4, `💥-${d} 主堡`, '#fde047', 18); sfx.castleHit(); feelCastle(d, en);
   };
   const heal = v => {
-    if (owner === 'player') state.playerHp = Math.min(MAX_HP, state.playerHp + v); else state.aiHp = Math.min(MAX_HP, state.aiHp + v);
+    if (owner === 'player') state.playerHp = Math.min(MAX_HP, state.playerHp + v); else state.aiHp = Math.min(MAX_HP_AI, state.aiHp + v);
     addFloatingText(2.5, owner === 'player' ? 9.2 : 0.8, `+${v} HP`, '#bef264');
   };
   const beam = u => u && state.beams.push({ type: 'single', col: u.col, row: u.row, color: ELEMENTS[c.el].color, alpha: 0.85 });
@@ -993,7 +996,7 @@ function runCardSkill(owner, el, P, row, col, cardOv) {
     case 'hammer': top ? (beam(top), hit(top, L * 4)) : castle(L * 4); break;
     case 'chain': { const f = foes(); if (!f.length) castle(L * 3); else f.slice(0, 3).forEach((u, i) => hit(u, L * (3 - i))); break; }
     case 'overload': state.boost[owner] = 1.5; addFloatingText(2.5, row, '⚡過載 +50%', '#fde047'); break;
-    case 'judge': castle(Math.round(MAX_HP * 0.25) + L * 2); foes().forEach(u => { hit(u, L); u.freezeTurns = 1; }); break;
+    case 'judge': castle(Math.round((en === 'ai' ? MAX_HP_AI : MAX_HP) * 0.25) + L * 2); foes().forEach(u => { hit(u, L); u.freezeTurns = 1; }); break;
     case 'fireball': if (top) { beam(top); hit(top, L * 4); top.dot = L; top.dotTurns = 2; top.dotBy = owner; top.dotKind = 'burn'; } else castle(L * 3); break;
     case 'icelance': if (top) { beam(top); hit(top, L * 3); top.freezeTurns = 1; } else castle(L * 3); break;
     case 'thorn': foes().forEach(u => { u.dot = L; u.dotTurns = 2; u.dotBy = owner; u.dotKind = 'poison'; addFloatingText(u.col + 0.5, u.row + 0.3, '中毒', '#a3e635'); }); break;
@@ -1005,7 +1008,7 @@ function runCardSkill(owner, el, P, row, col, cardOv) {
     case 'dragon': { foes().forEach(u => { hit(u, L * 3); u.dot = L; u.dotTurns = 3; u.dotBy = owner; u.dotKind = 'burn'; }); castle(L * 2); break; }
     case 'tsunami': { const f = foes(); if (!f.length) castle(L * 2); else f.forEach((u, i) => { hit(u, L * 2); if (i < 2) u.freezeTurns = 1; }); break; }
     case 'awaken': if (!echo) myGems().filter(g => !g.isSkill).slice(0, 6).forEach(g => { g.isSkill = true; g.card = { c, lv: L, echo: true }; g.cardOwner = owner; }); heal(L * 3); mine().forEach(u => u.shield = 1); break;
-    case 'zeus': castle(Math.round(MAX_HP * 0.30)); foes().forEach(u => hit(u, L * 3)); break;
+    case 'zeus': castle(Math.round((en === 'ai' ? MAX_HP_AI : MAX_HP) * 0.30)); foes().forEach(u => hit(u, L * 3)); break;
   }
   addFloatingText(col + 0.5, row - 0.2, `✨ ${c.sk}`, '#fef08a');
   updateHUD();
@@ -1892,7 +1895,7 @@ function tutLayout(chain, color) {
   });
 }
 function tutSetup() {
-  state.aiHp = MAX_HP; state.playerHp = MAX_HP;
+  state.aiHp = MAX_HP_AI; state.playerHp = MAX_HP;
   const s = TUT.step; TUT.focus = []; TUT.skillInfo = null;
   if (s === 0) { const ch = tutLine(3); tutLayout(ch, 1); TUT.hint = ch; }
   else if (s === 1) { const ch = tutLine(5); tutLayout(ch, 0); TUT.hint = ch; }
@@ -2129,10 +2132,10 @@ TIERS.forEach((t, i) => { t.ic = gemSvg(i); });
 const RK_WIN = 20, RK_LOSE = 12, AI_TAG = '';               // 對手名稱後的標記（留空＝不顯示）
 const RANK_CHEST_W = [[70, 25, 5, 0, 0, 0], [0, 90, 10, 0, 0, 0], [0, 80, 20, 0, 0, 0], [0, 70, 25, 5, 0, 0], [0, 58, 28, 10, 4, 0], [0, 40, 32, 15, 9, 4]]; // 木/銀/金/白金/鑽石/傳說 機率，依段位
 const AI_NAMES = ['Mira', 'Kaien', 'Luna', 'Orion', 'Sable', 'Vex', 'Pip', 'Nova', 'Rune', 'Ash', 'Zed', 'Yuki'];
-let RANK_MODE = false, RANK_LIVE = false, MM = null, AI_TIER = null, NEXT_AI_TIER = null, AI_EASE = 0, NEXT_AI_EASE = 0, AI_DECK = null, NEXT_AI_DECK = null;
-// AI 強度：排位賽依對手段位（青銅1 → 傳說約9）；非排位沿用召喚師等級
+let RANK_MODE = false, RANK_LIVE = false, MM = null, AI_TIER = null, NEXT_AI_TIER = null, AI_EASE = 0, NEXT_AI_EASE = 0, AI_BOOST = 0, AI_DECK = null, NEXT_AI_DECK = null;
+// AI 強度：排位賽依對手段位（青銅1 → 傳說約9）；非排位沿用召喚師等級；連敗保護降級：鑽石／傳說最多只降 1 級；玩家連勝 3 場以上時，鑽石／傳說 AI +1 級（傳說上限放寬到 11）
 const AI_LV_BY_TIER = [1, 3, 5, 6, 8, 10];   // 青銅→傳說的 AI 等級（只提升等級，不加血量）
-const aiLv = () => AI_TIER == null ? accLv() : Math.max(1, Math.min(10, AI_LV_BY_TIER[Math.max(0, Math.min(5, AI_TIER))] - AI_EASE));
+const aiLv = () => AI_TIER == null ? accLv() : Math.max(1, Math.min(AI_TIER === 5 && AI_BOOST ? 11 : 10, AI_LV_BY_TIER[Math.max(0, Math.min(5, AI_TIER))] - (AI_TIER >= 4 ? Math.min(AI_EASE, 1) : AI_EASE) + AI_BOOST));
 function rk() { if (!SAVE.rk) SAVE.rk = { pts: 0, w: 0, l: 0, streak: 0, best: 0, pending: false, tiers: [], road: [], peak: 0 }; const r = SAVE.rk; if (!r.tiers) r.tiers = []; if (!r.road) r.road = []; if (!r.hist) r.hist = []; if (r.loseStreak == null) r.loseStreak = 0; r.peak = Math.max(r.peak || 0, r.pts); r.bestTier = Math.max(r.bestTier || 0, tierOf(r.peak)); return r; }
 const tierOf = p => { let i = 0; TIERS.forEach((t, k) => { if (p >= t.min) i = k; }); return i; };
 const tierUpReward = ti => ({ gold: 40 * ti, chest: ti >= 3 ? 'gold' : 'silver' });
@@ -2857,7 +2860,7 @@ const liveOwn = o => o === 'player' ? 'ai' : o === 'ai' ? 'player' : null;
 function liveCard(k) { return k && Object.prototype.hasOwnProperty.call(CARD, k.i) ? { c: CARD[k.i], lv: liveN(k.l, 1, MAXLV, 1) } : null; }
 function liveApplySnap(s) {
   if (!liveSnapOk(s)) return false;
-  state.playerHp = liveN(s.hp[1], 0, MAX_HP, MAX_HP); state.aiHp = liveN(s.hp[0], 0, MAX_HP, MAX_HP);
+  state.playerHp = liveN(s.hp[1], 0, MAX_HP, MAX_HP); state.aiHp = liveN(s.hp[0], 0, MAX_HP_AI, MAX_HP_AI);
   const bo = Array.isArray(s.bo) ? s.bo : [1, 1], ls = Array.isArray(s.ls) ? s.ls : ['idle', 'idle'], okLs = v => (v === 'armed' || v === 'used') ? v : 'idle';
   state.boost = { player: Math.max(1, Math.min(3, +bo[1] || 1)), ai: Math.max(1, Math.min(3, +bo[0] || 1)) };
   state.ls = { player: okLs(ls[1]), ai: okLs(ls[0]) };
@@ -4160,7 +4163,7 @@ function initGame() {
   emoteReset();
   FEEL.ended = false; FEEL.shake = 0; FEEL.hitstop = 0; FEEL.ring.length = 0; FEEL.suck.length = 0; FEEL.lastLen = 0;
   tutStop();
-  RANK_MODE = false; RANK_LIVE = false; AI_TIER = NEXT_AI_TIER; NEXT_AI_TIER = null; AI_EASE = NEXT_AI_EASE; NEXT_AI_EASE = 0; AI_DECK = NEXT_AI_DECK; NEXT_AI_DECK = null;
+  RANK_MODE = false; RANK_LIVE = false; AI_TIER = NEXT_AI_TIER; NEXT_AI_TIER = null; AI_EASE = NEXT_AI_EASE; NEXT_AI_EASE = 0; AI_BOOST = (AI_TIER != null && AI_TIER >= 4 && !AI_EASE && (rk().streak || 0) >= 3) ? 1 : 0; AI_DECK = NEXT_AI_DECK; NEXT_AI_DECK = null;
   { const n = document.getElementById('ai-name'); if (n) n.textContent = 'detaru'; const b = document.getElementById('modal-restart-btn'); if (b) b.textContent = '再戰一局'; }
   { const n = document.getElementById('player-name'); if (n) n.textContent = prof().name; }
   setupBattle();
@@ -4168,7 +4171,7 @@ function initGame() {
   state.units = [];
   if (typeof UFX !== 'undefined') { UFX.ghosts.length = 0; UFX.sparks.length = 0; UFX.orbs.length = 0; }
   state.playerHp = MAX_HP;
-  state.aiHp = MAX_HP;
+  state.aiHp = MAX_HP_AI;
   state.phase = (LIVE && LIVE.starting && !LIVE.iFirst) ? 'AI_TURN' : 'PLAYER_TURN';
   state.turnTimeLeft = TURN_SECONDS;
   state.isDragging = false;
@@ -4577,7 +4580,7 @@ function triggerSkillEffect(owner, elementId, power, row, col) {
       state.playerHp = Math.min(MAX_HP, state.playerHp + 4);
       addFloatingText(2.5, 9.2, '+4 HP', '#bef264');
     } else {
-      state.aiHp = Math.min(MAX_HP, state.aiHp + 4);
+      state.aiHp = Math.min(MAX_HP_AI, state.aiHp + 4);
       addFloatingText(2.5, 0.8, '+4 HP', '#bef264');
     }
     updateHUD();
@@ -5195,7 +5198,7 @@ const castleHpPrev = { player: null, ai: null };
 function lsCheck() {
   if (!LAST_STAND_ON || simMode || TUT.active || state.gameOver) return;
   [['player', state.playerHp], ['ai', state.aiHp]].forEach(([who, hp]) => {
-    if (state.ls[who] === 'idle' && hp > 0 && hp <= MAX_HP * LAST_STAND_HP) {
+    if (state.ls[who] === 'idle' && hp > 0 && hp <= (who === 'ai' ? MAX_HP_AI : MAX_HP) * LAST_STAND_HP) {
       state.ls[who] = 'armed';
       feelBanner(who === 'player' ? '背水一戰！' : '對手背水一戰！', who === 'player' ? '#fb923c' : '#fca5a5');
       try { feelVignette('#f97316', 0.25); } catch (e) {}
@@ -5220,7 +5223,7 @@ function updateHUD() {
   lsCheck(); lsBadges();
   { const sb = document.getElementById('surrender-btn'); if (sb) sb.style.display = (state.gameOver || TUT.active) ? 'none' : 'flex'; }
   const pPct = Math.max(0, (state.playerHp / MAX_HP) * 100);
-  const aPct = Math.max(0, (state.aiHp / MAX_HP) * 100);
+  const aPct = Math.max(0, (state.aiHp / MAX_HP_AI) * 100);
   document.getElementById('player-hp-bar').style.width = pPct + '%';
   document.getElementById('ai-hp-bar').style.width = aPct + '%';
   document.getElementById('player-hp-text').textContent = state.playerHp;
