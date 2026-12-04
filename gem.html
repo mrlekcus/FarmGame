@@ -341,6 +341,9 @@ const LEG_CINE = { dragon: 'cin_dragon', tsunami: 'cin_tsunami', judge: 'cin_jud
 // 遊戲配置常數
 var LIVE = null;   // 即時對戰狀態（見 live_module：「即時對戰」區塊）
 const EMBED = /[?&]embed=1/.test(location.search) && window.parent !== window;   // 嵌在雷克斯農場的遊戲店裡玩
+// 主堡血量（全遊戲唯一來源：戰鬥、召喚師面板、升級畫面共用），每級都是 10 的倍數，Lv15 = 220
+const HP_BY_LV = [30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 140, 160, 180, 200, 220];
+const hpOf = lv => HP_BY_LV[Math.min(Math.max(Math.floor(lv) || 1, 1), HP_BY_LV.length) - 1];
 let MAX_HP = 40, MAX_HP_AI = 40;   // MAX_HP = 玩家（我方）主堡血量上限；MAX_HP_AI = 對手主堡血量上限（即時對戰兩者相同）
 // ===== 排位血量：低段位遇到高段位時，主堡血量直接跟「較高等級」那方走（雙方同血量，低等級才不會很快被打死）；改成 false = 舊制（即時對戰取較低等級、對 AI 用自己等級）=====
 const HP_FOLLOW_HIGHER = true;
@@ -828,7 +831,7 @@ f5|0|L|鳳凰·瑞亞|鳳羽亂舞|shower|共6次各-Lv×2：第1次打最強怪
 w1|1|C|克利安|冰川之牆|shield|我方最強怪獸獲得護盾（擋下一次攻擊）並+Lv戰力|0|冰盾衛兵|clyan
 w2|1|C|米拉|暗殺|assassinate|戰力最低的敵怪-Lv×6，擊破則主堡回復Lv|0|影舞刺客|mira
 w3|1|R|史黛拉|連珠箭|volley|對敵方最強怪獸連射4次，各-Lv|0|弓箭手|stella
-w4|1|E|涅瑞達|潮汐亂流|tide|把敵方半場6顆寶石打散成不同顏色，讓對手難以連線|0|潮汐占卜師|nereida
+w4|1|E|涅瑞達|潮汐亂流|tide|把敵方半場6顆寶石打散成不同顏色，並對敵方最強怪獸造成Lv×2傷害（沒有敵怪則打主堡）|0|潮汐占卜師|nereida
 w5|1|L|阿奎莉亞|絕對零度|zero|全部敵怪-Lv×2並凍結1回合，我方全部怪獸獲得護盾|2|冰之女王|aquilia
 g1|2|C|艾薇|治癒之泉|heal|主堡回復Lv×4|0|林間藥師|ivy
 g2|2|C|莫斯|樹皮護甲|barkarmor|我方全部怪獸獲得護盾，主堡回復Lv|0|古樹守衛|moss
@@ -846,7 +849,7 @@ g6|2|R|芙蕾|荊棘纏繞|thorn|全部敵怪中毒2回合(每回合-Lv)|1|荊�
 t6|3|R|雷歐|靜電彈|spark|敵方主堡受到Lv×3傷害，並對敵方最強怪獸造成Lv×2傷害|1|電磁槍手|leo
 f7|0|E|赫菲|烈焰華爾滋|firestorm|全部敵怪-Lv×2，並對主堡造成Lv×2傷害|2|火焰舞者|hephy
 g7|2|E|蒂雅|血之契約|drain|對敵方最強怪獸造成Lv×4傷害，主堡回復Lv×3|2|吸血鬼伯爵|thea
-w7|1|E|黛娜|暖雪祝福|warmsnow|主堡回復Lv×3，我方最強2隻怪獸+Lv戰力|3|雪地療癒師|dana
+w7|1|E|黛娜|暖雪祝福|warmsnow|主堡回復Lv×3，我方最強2隻怪獸+Lv戰力，並對敵方最強怪獸造成Lv×2傷害（沒有敵怪則打主堡）|3|雪地療癒師|dana
 t7|3|E|澤特|雷電風暴|thunderstorm|全部敵怪-Lv×2，並使本回合我方全部怪獸攻擊+25%|3|雷雲吟遊詩人|zett
 f8|0|L|魔龍·巴爾|龍息|dragon|全部敵怪-Lv×3並燃燒2回合(每回合-Lv)，另對敵方主堡造成Lv×2傷害|4|魔龍王|baal
 w8|1|L|海皇·泰坦|海嘯|tsunami|全部敵怪-Lv×3，凍結最強的2隻敵怪1回合，另對敵方主堡造成Lv×2傷害（沒有敵怪則Lv×3）|4|海皇|titan
@@ -890,7 +893,6 @@ function setupBattle() {
   //   即時對戰：雙方都取兩人較高的等級（兩邊算出來要一樣才不會不同步）
   //   排位對 AI：AI 血量 = AI 自己的段位等級；玩家血量 = 自己等級與 AI 等級的較高者（高等級打低段位 AI 保留自己的血量，低等級打高段位 AI 補到跟 AI 一樣）
   //   非排位：雙方都用自己的等級
-  const hpOf = lv => lv <= 10 ? 30 + 10 * (lv - 1) : 120 + 5 * (lv - 10);   // Lv10 以內每級 +10，Lv11 起每級 +5（Lv15 = 145）
   if (!HP_FOLLOW_HIGHER) { MAX_HP = MAX_HP_AI = hpOf(LIVE && LIVE.starting ? Math.min(L, LIVE.oppLv) : L); }
   else if (LIVE && LIVE.starting) { MAX_HP = MAX_HP_AI = hpOf(Math.max(L, LIVE.oppLv)); }
   else if (AI_TIER != null) { MAX_HP_AI = hpOf(aiLv()); MAX_HP = Math.max(hpOf(L), MAX_HP_AI); }
@@ -969,7 +971,7 @@ function runCardSkill(owner, el, P, row, col, cardOv) {
     case 'barkarmor': mine().forEach(u => { u.shield = 1; addFloatingText(u.col + 0.5, u.row + 0.3, '🛡️護盾', '#93c5fd'); }); heal(L); break;
     case 'overclock': mine().forEach(u => { u.power += L; u.atkMul = Math.max(u.atkMul || 1, 1.25); addFloatingText(u.col + 0.5, u.row + 0.3, `+${L}`, '#fde047'); }); break;
     case 'banner': { const u = mine().sort((a, b) => b.power - a.power)[0]; if (u) { u.power += L * 2; u.shield = 1; addFloatingText(u.col + 0.5, u.row + 0.3, `🚩+${L * 2}`, '#fdba74'); } break; }
-    case 'warmsnow': { heal(L * 3); mine().sort((a, b) => b.power - a.power).slice(0, 2).forEach(u => { u.power += L; addFloatingText(u.col + 0.5, u.row + 0.3, `+${L}`, '#bae6fd'); }); break; }
+    case 'warmsnow': { heal(L * 3); mine().sort((a, b) => b.power - a.power).slice(0, 2).forEach(u => { u.power += L; addFloatingText(u.col + 0.5, u.row + 0.3, `+${L}`, '#bae6fd'); }); top ? (beam(top), hit(top, L * 2)) : castle(L * 2); break; }
     case 'openfire':
       clearGems();
       if (top) { state.beams.push({ type: 'aoe', col: top.col, row: top.row, color: '#ef4444', alpha: 0.85 }); foes().filter(u => Math.abs(u.row - top.row) <= 1 && Math.abs(u.col - top.col) <= 1).forEach(u => hit(u, L * 2)); } else castle(L * 2);
@@ -992,6 +994,7 @@ function runCardSkill(owner, el, P, row, col, cardOv) {
         addParticles(o.q + 0.5, o.r + 0.5, ELEMENTS[o.g.color].color, 6);
       });
       addFloatingText(2.5, owner === 'player' ? 2.5 : 7.5, '🌊潮汐亂流', '#7dd3fc', 16);
+      top ? (beam(top), hit(top, L * 2)) : castle(L * 2);   // 水系史詩補傷害：打散之後順勢衝擊最強敵怪
       break;
     }
     case 'zero': foes().forEach(u => { hit(u, L * 2); u.freezeTurns = 1; }); mine().forEach(u => u.shield = 1); break;
@@ -1263,6 +1266,7 @@ const LOCK_SVG = '<svg viewBox="0 0 24 24" width="26" height="26"><rect x="5" y=
 function tileHtml(c) {
   const s = SAVE.cards[c.id], g = GR[c.g], el = ELEMENTS[c.el], on = SAVE.deck.includes(c.id), u = upgradeInfo(c.id), lk = !s && !cardOpen(c);
   return `<div onclick="showCard('${c.id}')" class="fr-${c.g}${u && u.ok ? ' tile-up' : on ? ' fr-on' : ''}" style="background:${s ? el.dark : '#1e293b'};opacity:${s ? 1 : 0.5};padding:1px;text-align:center;position:relative;min-width:0">
+    <i style="position:absolute;left:4px;top:4px;width:7px;height:7px;border-radius:50%;background:${el.color}"></i>
     <div style="position:absolute;top:0;right:2px;font-size:10px;font-weight:800;color:${g.col}">${c.g}</div>
     <div style="font-size:22px;height:38px;display:flex;align-items:center;justify-content:center">${spellIco(c.key, 36)}${lk ? '<span style="position:absolute;left:3px;top:3px;line-height:0;opacity:.95;transform:scale(.7);transform-origin:left top">' + LOCK_SVG + '</span>' : ''}</div>
     <div style="font-size:10px;font-weight:700">${c.name}</div>
@@ -1270,6 +1274,21 @@ function tileHtml(c) {
     ${fragBarHtml(u)}</div>`;
 }
 let DECKTAB = 'magic';
+let DECK_FE = -1, DECK_FQ = '';   // 角色牌組篩選：屬性（-1=全部）、品質（''=全部）
+function setDeckFilter(k, v) { if (k === 'e') DECK_FE = +v; else DECK_FQ = v; renderDeck(document.getElementById('deck-modal')); }
+function deckChip(k, v, label, on, col) {
+  return `<button onclick="setDeckFilter('${k}','${v}')" style="font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid ${on ? col : '#334155'};background:${on ? col + '33' : 'transparent'};color:${on ? '#fff' : '#94a3b8'};font-weight:700;line-height:1.5">${label}</button>`;
+}
+function deckFilterHtml(n, own) {
+  const dot = col => `<i style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${col};margin-right:4px"></i>`;
+  const eC = deckChip('e', -1, '全部', DECK_FE < 0, '#94a3b8') + ELEMENTS.map((e, i) => deckChip('e', i, dot(e.color) + e.name.slice(0, 1), DECK_FE === i, e.color)).join('');
+  const qN = { C: '普通', R: '稀有', E: '史詩', L: '傳說' };
+  const qC = deckChip('q', '', '全部', !DECK_FQ, '#94a3b8') + Object.keys(GR).map(k => deckChip('q', k, qN[k], DECK_FQ === k, GR[k].col)).join('');
+  return `<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:6px">
+    <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:12px;color:#94a3b8;width:28px">屬性</span>${eC}</div>
+    <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:12px;color:#94a3b8;width:28px">品質</span>${qC}</div></div>
+    <div style="font-size:12px;color:#94a3b8;margin-bottom:4px">顯示 ${n}/${CARDS.length}，已擁有 ${own}</div>`;
+}
 function renderDeck(m) {
   const L = accLv(), next = ACC_EXP[L];
   const tab = (id, label) => `<button onclick="setDeckTab('${id}')" style="${BTN}flex:1;padding:8px;background:${DECKTAB === id ? '#7c3aed' : '#334155'}">${label}</button>`;
@@ -1283,16 +1302,18 @@ function renderDeck(m) {
 }
 function renderDeckMagic(m) {
   const L = accLv(), next = ACC_EXP[L];
+  const shown = CARDS.filter(c => (DECK_FE < 0 || c.el === DECK_FE) && (!DECK_FQ || c.g === DECK_FQ));
   m.innerHTML = `<div style="width:100%;max-width:440px;padding:10px;background:#0f172a;min-height:100%">
     <div style="display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:13px;margin-bottom:8px">
-      <span>召喚師 Lv.${L}　EXP ${SAVE.exp}/${next ?? 'MAX'}</span><span>💰 ${SAVE.gold}　❤️ ${30 + 10 * (L - 1)}</span>
+      <span>召喚師 Lv.${L}　EXP ${SAVE.exp}/${next ?? 'MAX'}</span><span>💰 ${SAVE.gold}　❤️ ${hpOf(L)}</span>
       <button class="x-btn" onclick="closeDeck()" style="${BTN}background:#dc2626;padding:4px 10px">✕</button></div>
     <div style="font-weight:800;margin:6px 0 4px">出戰牌組（每色 1 張）</div>
     ${presetBarHtml()}
     <div style="font-size:11px;color:#94a3b8;margin-bottom:6px">點上方切換牌組；更換角色會自動存進目前這一套</div>
     <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${SAVE.deck.map(id => tileHtml(CARD[id])).join('')}</div>
     <div style="font-weight:800;margin:12px 0 4px">收藏 ${Object.keys(SAVE.cards).length}/${CARDS.length}</div>
-    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${CARDS.map(tileHtml).join('')}</div>
+    ${deckFilterHtml(shown.length, shown.filter(c => SAVE.cards[c.id]).length)}
+    ${shown.length ? `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${shown.map(tileHtml).join('')}</div>` : '<div style="font-size:13px;color:#94a3b8;text-align:center;padding:24px 0">這個組合沒有角色</div>'}
     <div style="font-size:11px;color:#94a3b8;margin-top:10px">怪獸血量與攻擊 = 出戰角色等級 × 連線顆數（最多算 ${CHAIN_CAP} 顆）。勝利可獲得寶箱，開箱得碎片。<br>部分角色需要排位達到指定段位才會解鎖並開始掉落（灰底「xx解鎖」）。</div></div>`;
 }
 function openDeck(tab) {
@@ -1381,7 +1402,7 @@ function sumUpCheck(prev) {   // 領到 EXP 後呼叫：帳號等級有升就排
 }
 function showSummonerUp(from, to) {
   const old = document.getElementById('sum-up'); if (old) old.remove();
-  const hp = l => 30 + 10 * (l - 1);
+  const hp = hpOf;
   const d = document.createElement('div'); d.id = 'sum-up';
   let pts = '';
   for (let i = 0; i < 30; i++) {
@@ -2155,10 +2176,10 @@ const rkWin = ti => RK_WIN_T[Math.min(ti, RK_WIN_T.length - 1)], rkLose = ti => 
 const rkDay = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };               // 對手名稱後的標記（留空＝不顯示）
 const RANK_CHEST_W = [[70, 25, 5, 0, 0, 0], [0, 90, 10, 0, 0, 0], [0, 80, 20, 0, 0, 0], [0, 70, 25, 5, 0, 0], [0, 58, 28, 10, 4, 0], [0, 40, 32, 15, 9, 4], [0, 30, 35, 22, 10, 3], [0, 20, 35, 27, 13, 5]]; // 木/銀/金/白金/鑽石/傳說 機率，依段位（含宗師、王者）
 const AI_NAMES = ['Mira', 'Kaien', 'Luna', 'Orion', 'Sable', 'Vex', 'Pip', 'Nova', 'Rune', 'Ash', 'Zed', 'Yuki'];
-let RANK_MODE = false, RANK_LIVE = false, MM = null, AI_TIER = null, NEXT_AI_TIER = null, AI_EASE = 0, NEXT_AI_EASE = 0, AI_BOOST = 0, AI_DECK = null, NEXT_AI_DECK = null;
+let RANK_MODE = false, RANK_LIVE = false, MM = null, AI_TIER = null, NEXT_AI_TIER = null, AI_EASE = 0, NEXT_AI_EASE = 0, AI_BOOST = 0, AI_DECK = null, NEXT_AI_DECK = null, AI_LV_OVR = null, NEXT_AI_LV = null, NEXT_AI_IDX = null, AI_IDX = null, GM_AI_OFF = {}, GM_AI_REMOTE = {}, GM_AI_WAVE = {};   // GM_AI_WAVE：伺服器上的每日波動幅度 { 序號: ± 分 }   // GM_AI_REMOTE：伺服器上的 AI 設定（所有玩家共用）   // AI_LV_OVR：GM 指定的 AI 等級（null = 依段位）
 // AI 強度：排位賽依對手段位（青銅1 → 傳說10 → 宗師12 → 王者14）；非排位沿用召喚師等級；連敗保護降級：鑽石以上最多只降 1 級；玩家連勝 3 場以上時，鑽石以上 AI +1 級（傳說以上上限 15，與玩家等級上限一致）
-const AI_LV_BY_TIER = [1, 3, 5, 6, 8, 10, 12, 14];   // 青銅→王者的 AI 等級（影響主堡血量 hpOf、卡片等級、牌池；血量上限 Lv15 = 145）
-const aiLv = () => AI_TIER == null ? accLv() : Math.max(1, Math.min(AI_TIER >= 5 ? 15 : 10, AI_LV_BY_TIER[Math.max(0, Math.min(7, AI_TIER))] - (AI_TIER >= 4 ? Math.min(AI_EASE, 1) : AI_EASE) + AI_BOOST));
+const AI_LV_BY_TIER = [1, 3, 5, 6, 8, 10, 12, 14];   // 青銅→王者的 AI 等級（影響主堡血量 hpOf、卡片等級、牌池；血量上限 Lv15 = 220）
+const aiLv = () => AI_TIER == null ? accLv() : AI_LV_OVR != null ? Math.max(1, Math.min(15, AI_LV_OVR)) : Math.max(1, Math.min(AI_TIER >= 5 ? 15 : 10, AI_LV_BY_TIER[Math.max(0, Math.min(7, AI_TIER))] - (AI_TIER >= 4 ? Math.min(AI_EASE, 1) : AI_EASE) + AI_BOOST));
 function rk() { if (!SAVE.rk) SAVE.rk = { pts: 0, w: 0, l: 0, streak: 0, best: 0, pending: false, tiers: [], road: [], peak: 0 }; const r = SAVE.rk; if (!r.tiers) r.tiers = []; if (!r.road) r.road = []; if (!r.hist) r.hist = []; if (r.loseStreak == null) r.loseStreak = 0; r.peak = Math.max(r.peak || 0, r.pts); r.bestTier = Math.max(r.bestTier || 0, tierOf(r.peak)); return r; }
 const tierOf = p => { let i = 0; TIERS.forEach((t, k) => { if (p >= t.min) i = k; }); return i; };
 const tierUpReward = ti => ({ gold: 40 * ti, chest: ti >= 3 ? 'gold' : 'silver' });
@@ -2188,6 +2209,15 @@ function rankEase(r) { const k = r.loseStreak || 0; return (!r.prom && k >= 2) ?
 function rankApply(won, how) {
   const r = rk(), before = r.pts, tb = tierOf(before), lines = [], bt0 = r.bestTier; let series = null;
   r.pending = false;
+  if (AI_IDX != null && !LIVE) {   // 打到 GM 改過的 AI：勝負也會影響 AI 的排位分（只算這台裝置的紀錄）
+    const cur = (aiBoard().find(e => e.idx === AI_IDX) || {}).pts;
+    if (cur != null) {
+      const at = tierOf(cur), np = Math.max(31, cur + (won ? -rkLose(at) : rkWin(at))), d = np - cur, ix = AI_IDX;
+      if (netOn()) { GM_AI_OFF[ix] = (GM_AI_OFF[ix] || 0) + d; netCall('gem_ai_off_add', { p_idx: ix, p_d: d }, 6000).catch(e => console.warn(e)); }   // 全服共用
+      else { const O = SAVE.gmAiOff || (SAVE.gmAiOff = {}); O[ix] = (O[ix] || 0) + d; }   // 離線：只記本機
+    }
+    AI_IDX = null;
+  }
   { const td = rkDay(); if (r.dayKey !== td) { r.dayKey = td; r.dayGain = 0; } }
   if (how !== 'quit' && how !== 'closed') questAdd('rank', 1);
   if (won) { r.w++; r.streak++; r.best = Math.max(r.best, r.streak); r.loseStreak = 0; }
@@ -2376,7 +2406,7 @@ function openMatchmaking(skipWarn) {
 function startRankedMatch(opp) {
   if (opp.live) { liveGo(opp); return; }
   const hm = document.getElementById('home-modal'); if (hm) hm.style.display = 'none';
-  NEXT_AI_TIER = opp.tier; NEXT_AI_EASE = opp.ease || 0; NEXT_AI_DECK = opp.deck || null;
+  NEXT_AI_TIER = opp.tier; NEXT_AI_EASE = opp.ease || 0; NEXT_AI_DECK = opp.deck || null; NEXT_AI_LV = opp.lv || null; NEXT_AI_IDX = opp.idx != null ? opp.idx : null;
   initGame();
   RANK_MODE = true; RANK_LIVE = true; rk().pending = true; rk().opp = { name: opp.name, av: opp.av, frame: opp.frame }; persist();
   document.getElementById('ai-name').innerHTML = `${TIERS[opp.tier].ic} ${escH(opp.name)}${opp.ai ? AI_TAG : opp.shadow ? SHADOW_TAG : ''}${rk().prom ? ' 🎯晉級賽' : ''}`;
@@ -2668,36 +2698,76 @@ async function saGate() {
   } catch (e) { SAVE_LOCK = false; return; }   // 連不上就維持單機（只存在這個瀏覽器）
   if (!sess) sess = await saAuthUi(sb);
   const uid = sess.user.id;
-  let cloudOk = true, gemSaved = '';
-  try {
-    if (sessionStorage.getItem(F) !== uid) {
-      let r = null, ok = false;
-      try { const x = await sb.rpc('gem_save_get'); if (!x.error) { r = x.data; ok = true; } } catch (e) { /* 連不上 */ }
-      if (ok) {
-        if (r && r.save) {
-          const j = JSON.stringify(r.save), changed = localStorage.getItem(K) !== j || localStorage.getItem(U) !== uid;
-          localStorage.setItem(K, j); localStorage.setItem(U, uid); sessionStorage.setItem(F, uid);
-          if (changed) { location.reload(); return; }
-          gemSaved = j;
-        } else {
-          const owner = localStorage.getItem(U);
-          sessionStorage.setItem(F, uid);
-          if (owner && owner !== uid) { localStorage.removeItem(K); localStorage.setItem(U, uid); location.reload(); return; }
-          localStorage.setItem(U, uid);
-        }
-      } else cloudOk = false;
-    } else localStorage.setItem(U, uid);
-  } catch (e) { /* localStorage 不能用就算了 */ }
-  const push = async () => {
-    if (!cloudOk) return;
-    let cur = null;
-    try { cur = localStorage.getItem(K); if (localStorage.getItem(U) !== uid) return; } catch (e) { return; }
-    if (!cur || cur === gemSaved) return;
-    try { const x = await sb.rpc('gem_save_put', { p_save: JSON.parse(cur) }); if (!x.error) gemSaved = cur; else if (/does not exist|Could not find/i.test(x.error.message || '')) cloudOk = false; } catch (e) { /* 下次再傳 */ }
+  let cloudOk = true, gemSaved = '', forcePush = false, syncing = false, lastKick = 0;
+  // ── 防回檔：以前是「本機有變就直接蓋掉雲端」，另一台比較新也會被舊資料蓋掉。
+  //    現在每次上傳前先看雲端：雲端被別台更新過 → 以進度（exp）高的為準，被換掉的那份會先備份在 localStorage 'dsp_save_bak'。
+  const jparse = v => { try { return typeof v === 'string' ? JSON.parse(v) : v; } catch (e) { return null; } };
+  const sortKeys = x => Array.isArray(x) ? x.map(sortKeys) : (x && typeof x === 'object') ? Object.keys(x).sort().reduce((o, k) => (o[k] = sortKeys(x[k]), o), {}) : x;
+  const canon = v => { const o = jparse(v); return o == null ? '' : JSON.stringify(sortKeys(o)); };   // 雲端 jsonb 會重排 key，所以比對前先排序
+  const prog = v => { const o = jparse(v); return (o && +o.exp) || 0; };
+  const pullCloud = async () => {
+    try {
+      const x = await sb.rpc('gem_save_get');
+      if (x.error) return { ok: false, missing: /does not exist|Could not find/i.test(x.error.message || '') };
+      return { ok: true, save: (x.data && x.data.save) || null };
+    } catch (e) { return { ok: false }; }
   };
+  const keepBackup = lj => {
+    try {
+      if (!lj) return;
+      const old = jparse(localStorage.getItem('dsp_save_bak'));
+      if (!old || !old.save || prog(lj) >= prog(old.save)) localStorage.setItem('dsp_save_bak', JSON.stringify({ t: Date.now(), save: jparse(lj) }));
+    } catch (e) { /* 備份失敗就算了 */ }
+  };
+  const adopt = (lj, cj) => {   // 用雲端這份取代本機，然後重開
+    if (lj && canon(lj) !== gemSaved) keepBackup(lj);
+    try { localStorage.setItem(K, cj); localStorage.setItem(U, uid); } catch (e) { return; }
+    SAVE_LOCK = true; location.reload();
+  };
+  try {
+    const owner = localStorage.getItem(U), lj = localStorage.getItem(K);
+    let force = false;
+    try { force = sessionStorage.getItem('gem_force_push') === '1'; sessionStorage.removeItem('gem_force_push'); } catch (e) { /* 略過 */ }
+    const c = await pullCloud();
+    if (c.missing) cloudOk = false;
+    else if (c.ok) {
+      if (c.save) {
+        const cj = JSON.stringify(c.save), cc = canon(cj);
+        if (force) { localStorage.setItem(U, uid); forcePush = true; gemSaved = cc; }                 // 剛匯入／刪除存檔：以本機為準
+        else if (owner === uid && lj && canon(lj) === cc) gemSaved = cc;                               // 本機＝雲端
+        else if (owner === uid && lj && prog(lj) > prog(cj)) gemSaved = cc;                            // 本機比雲端新（上次關頁前沒傳完）→ 留本機，稍後上傳
+        else { adopt(lj, cj); return; }                                                                // 雲端比較新（或換帳號）→ 用雲端
+      } else {
+        if (owner && owner !== uid && !force) { localStorage.removeItem(K); localStorage.setItem(U, uid); location.reload(); return; }
+        localStorage.setItem(U, uid);
+      }
+    }
+  } catch (e) { /* localStorage 不能用就算了 */ }
+  const syncNow = async () => {
+    if (!cloudOk || syncing) return;
+    syncing = true;
+    try {
+      let cur = null;
+      try { cur = localStorage.getItem(K); if (localStorage.getItem(U) !== uid) return; } catch (e) { return; }
+      const c = await pullCloud();
+      if (!c.ok) { if (c.missing) cloudOk = false; return; }   // 連不上就不要寫，免得蓋到別台的進度
+      const cc = c.save ? canon(c.save) : '', lc = cur ? canon(cur) : '';
+      if (!forcePush && c.save && cc !== gemSaved) {            // 雲端被別台改過
+        if (!cur || lc === gemSaved || prog(c.save) >= prog(cur)) { adopt(cur, JSON.stringify(c.save)); return; }
+      }
+      if (!cur || lc === cc) { gemSaved = cc; forcePush = false; return; }
+      const x = await sb.rpc('gem_save_put', { p_save: JSON.parse(cur) });
+      if (!x.error) { gemSaved = lc; forcePush = false; }
+      else if (/does not exist|Could not find/i.test(x.error.message || '')) cloudOk = false;
+    } catch (e) { /* 下次再試 */ } finally { syncing = false; }
+  };
+  const push = async () => { for (let i = 0; i < 25 && syncing; i++) await new Promise(r => setTimeout(r, 200)); await syncNow(); };
+  const dirty = () => { try { const cur = localStorage.getItem(K); return !!cur && canon(cur) !== gemSaved; } catch (e) { return false; } };
   SA = { sb, uid, email: (sess.user && sess.user.email) || '', push };
-  setInterval(push, 10000);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) push(); });
+  setInterval(() => { if (forcePush || dirty()) syncNow(); }, 10000);
+  document.addEventListener('visibilitychange', () => { syncNow(); });                       // 切走時上傳、切回來時先看雲端有沒有更新
+  window.addEventListener('focus', () => { const t = Date.now(); if (t - lastKick > 5000) { lastKick = t; syncNow(); } });   // 電腦切視窗不會觸發 visibilitychange
+  window.addEventListener('pagehide', () => { if (dirty()) syncNow(); });
   SAVE_LOCK = false; persist();
   postLoginTasks();
 }
@@ -2777,7 +2847,7 @@ async function sbRpc(fn, body, ms = 4000) {
 const mySnapshot = () => { const p = prof(), r = rk(); return { p_season: r.season || seasonId(), p_name: p.name, p_av: p.av, p_frame: p.frame, p_title: titleName(titleOk(p.title) ? p.title : 'rookie') + '|' + bannerOf(p) + '|' + Math.min(99, r.streak || 0), p_pts: r.pts, p_acc_lv: accLv(), p_deck: SAVE.deck.map(id => ({ id, lv: SAVE.cards[id].lv })) }; };
 async function netSync() {
   const r = rk(); if (!netOn() || !(r.w + r.l)) return false;   // 打過排位才上傳
-  try { await sbRpc('gem_sync', mySnapshot()); return true; } catch (e) { console.warn(e); return false; }
+  try { await sbRpc('gem_sync', mySnapshot()); gmAiFetch(); return true; } catch (e) { console.warn(e); return false; }
 }
 // ===== 即時對戰（兩人同時在配對時直接連線對打，不用影子）=====
 // 做法：雙方各跑同一套規則。誰的回合就以誰的畫面為準：出手時先送「連線」，對手同步播放；
@@ -2928,7 +2998,7 @@ function liveApplySnap(s) {
 function liveGo(opp) {   // 配對畫面結束後：開始對戰
   const L = LIVE; if (!L || L.gone) { startRankedMatch(mkAiOpp(opp.tier, 0)); return; }
   const hm = document.getElementById('home-modal'); if (hm) hm.style.display = 'none';
-  NEXT_AI_TIER = opp.tier; NEXT_AI_EASE = 0; NEXT_AI_DECK = opp.deck;
+  NEXT_AI_TIER = opp.tier; NEXT_AI_EASE = 0; NEXT_AI_DECK = opp.deck; NEXT_AI_LV = null; NEXT_AI_IDX = null;
   L.starting = true;
   initGame();
   L.starting = false; L.started = true; L.last = Date.now();
@@ -3046,9 +3116,11 @@ function aiBoard() {
   const sid = rk().season || seasonId(); let sh = 0; for (const ch of sid) sh = (sh * 31 + ch.charCodeAt(0)) >>> 0;
   const now = new Date(), D = Math.floor((now.getTime() - now.getTimezoneOffset() * 60000) / 86400000), dm = now.getDate(), N = SIM_NAMES.length;
   const pts = (i, d, m) => { const base = 46 + Math.round(1054 * Math.pow(1 - i / N, 1.7)); return Math.max(31, Math.round(base * (0.7 + 0.3 * Math.min(Math.max(m, 1), 30) / 30) + (lbHash(i, d + sh) - 0.5) * 2 * (base * 0.035 + 14))); };
-  return SIM_NAMES.map((name, i) => {
-    const p = pts(i, D, dm), ti = tierOf(p), cid = CARDS[Math.floor(lbHash(i, 7 + sh) * CARDS.length)].id;
-    return { name, pts: p, yp: pts(i, D - 1, dm - 1), ai: true, av: 'c:' + cid, frame: 't' + ti, title: TIERS[ti].n + '召喚師' };
+  const GL = (typeof SAVE !== 'undefined' && SAVE && SAVE.gmAi) || {};   // 本機覆寫（離線／非伺服器 GM 用）；伺服器設定 GM_AI_REMOTE 所有玩家共用；格式 { 序號: { n: 名字, p: 排位分, lv: 等級, j: 每日波動 ± } }
+  const wave = (i, d, p, j) => j > 0 ? Math.max(31, p + Math.round((lbHash(i + 101, d + sh) - 0.5) * 2 * j)) : p;   // 固定分數的 AI：以基準分每日上下浮動，同一天所有人看到的一樣
+  return SIM_NAMES.map((nm0, i) => {
+    const o = Object.assign({}, GM_AI_REMOTE[i], GM_AI_WAVE[i] ? { j: GM_AI_WAVE[i] } : null, GL[i]), name = o.n || nm0, j = o.p != null ? o.j || 0 : 0, p0 = o.p != null ? wave(i, D, o.p, j) : pts(i, D, dm), p = Math.max(31, p0 + (GM_AI_OFF[i] != null ? GM_AI_OFF[i] : ((SAVE && SAVE.gmAiOff && SAVE.gmAiOff[i]) || 0))), ti = tierOf(p), cid = CARDS[Math.floor(lbHash(i, 7 + sh) * CARDS.length)].id;
+    return { name, pts: p, yp: o.p != null ? wave(i, D - 1, o.p, j) : pts(i, D - 1, dm - 1), base: o.p != null ? o.p : p, j, ai: true, idx: i, edited: !!(o.n || o.p != null || o.lv), lv: o.lv || null, av: 'c:' + cid, frame: 't' + ti, title: TIERS[ti].n + '召喚師' + (o.lv && (SAVE.gmOn || GMFARM) ? ' · Lv' + o.lv : '') };   // Lv 標籤只給 GM 看
   });
 }
 function lbDeltas(list, mine) {
@@ -3087,7 +3159,7 @@ async function openBoard() {
   document.body.appendChild(pop);
   let list = null, mine = null, note = '';
   if (netOn()) {
-    await netSync();
+    await netSync(); await gmAiFetch();
     try {
       const res = await sbRpc('gem_leaderboard', { p_season: rk().season || seasonId() });
       list = (res.top || []).map(cleanRemote).filter(Boolean);
@@ -3129,7 +3201,10 @@ function seasonCheck() {
 }
 function mkAiOpp(tier, ease) {
   const cid = CARDS[Math.floor(Math.random() * CARDS.length)].id;
-  return { name: AI_NAMES[Math.floor(Math.random() * AI_NAMES.length)], tier, ai: true, ease, st: Math.random() < 0.4 ? 0 : 1 + Math.floor(Math.random() * (2 + tier)), bn: tier >= 4 && Math.random() < 0.5 ? 'b1' : 'b0', av: Math.random() < 0.35 ? 'e' + Math.floor(Math.random() * 4) : 'c:' + cid, frame: 't' + tier, title: TIERS[tier].n + '召喚師' };
+  const o = { name: AI_NAMES[Math.floor(Math.random() * AI_NAMES.length)], tier, ai: true, ease, st: Math.random() < 0.4 ? 0 : 1 + Math.floor(Math.random() * (2 + tier)), bn: tier >= 4 && Math.random() < 0.5 ? 'b1' : 'b0', av: Math.random() < 0.35 ? 'e' + Math.floor(Math.random() * 4) : 'c:' + cid, frame: 't' + tier, title: TIERS[tier].n + '召喚師' };
+  const ed = aiBoard().filter(a => a.edited && tierOf(a.pts) === tier);   // GM 改過的 AI：同段位時 50% 機率出場
+  if (ed.length && Math.random() < 0.5) { const a = ed[Math.floor(Math.random() * ed.length)]; o.name = a.name; o.av = a.av; o.idx = a.idx; if (a.lv) o.lv = a.lv; }
+  return o;
 }
 
 // ===== 個人檔案 =====
@@ -3482,6 +3557,130 @@ function gmGrant(kind, sign) {
   document.querySelectorAll(`[data-res="${kind}"]`).forEach(e => e.textContent = resVal(kind));
   note(`${kind === 'gold' ? '金幣' : '鑽石'}${d > 0 ? '+' : ''}${d}，目前 ${resVal(kind)}`);
 }
+function gmRankHtml() {
+  const r = rk(), ip = (id, v, w) => `<input id="${id}" type="number" inputmode="numeric" min="0" value="${v}" style="${w}box-sizing:border-box;background:#020617;color:#fff;border:2px solid #475569;border-radius:8px;padding:8px;font-size:14px">`;
+  return `<div style="margin-top:10px;border-top:1px dashed #fde04788;padding-top:10px"><div style="font-weight:800;color:#fde047;font-size:13px">🏆 設定自己的排位分</div>
+    <div style="display:flex;gap:6px;align-items:center;margin-top:6px">${ip('gm-rk', r.pts, 'flex:1;min-width:0;')}${ip('gm-rks', r.streak || 0, 'width:64px;flex:none;')}<button onclick="gmSetRank()" style="${BTN}flex:none;background:#2563eb;padding:8px 12px">設定</button></div>
+    <div style="font-size:11px;color:#94a3b8;margin-top:4px">左：排位分　右：連勝。會同步到排行榜，已經過的路線獎勵不會重領。</div></div>`;
+}
+async function gmSetRank() {
+  const el = document.getElementById('gm-rk'), se = document.getElementById('gm-rks');
+  const n = Math.floor(+(el && el.value));
+  if (!el || el.value === '' || !Number.isFinite(n) || n < 0 || n > 100000) return gmNote('請輸入 0 ~ 100000 的排位分', true);
+  const r = rk(), before = r.pts;
+  r.pts = n; r.peak = Math.max(r.peak || 0, n);
+  r.road = ROAD.filter(x => x.p <= n).map(x => x.p);      // 已經過的節點視為領過，不會補發
+  r.prom = null; r.loseStreak = 0; r.pending = false;
+  if (se && se.value !== '') { const st = Math.floor(+se.value); if (Number.isFinite(st) && st >= 0 && st <= 99) { r.streak = st; r.best = Math.max(r.best || 0, st); } }
+  r.bestTier = Math.max(r.bestTier || 0, tierOf(r.peak));
+  persist();
+  try { renderHome(); } catch (e) { /* 略過 */ }
+  let msg = '排位分 ' + before + ' → ' + n;
+  if (netOn()) {
+    try { await sbRpc('gem_sync', mySnapshot()); msg += '，已同步到排行榜'; }
+    catch (e) { return gmNote(msg + '（本機已改；排行榜同步失敗：' + String((e && e.message) || '').slice(0, 40) + '）', true); }
+  }
+  gmNote(msg);
+}
+function gmAiList() { return aiBoard().concat(meEntry()).sort((a, b) => b.pts - a.pts || (a.me ? 1 : -1)); }   // 模擬名單（AI＋自己）的排序
+function gmAiRankOf(i) { return gmAiList().findIndex(e => e.ai && e.idx === i) + 1; }
+function gmAiOpts(sel) {
+  const L = gmAiList(), rk = {}; L.forEach((e, k) => { if (e.ai) rk[e.idx] = k + 1; });
+  return aiBoard().sort((a, b) => rk[a.idx] - rk[b.idx]).map(a => `<option value="${a.idx}"${a.idx === sel ? ' selected' : ''}>#${rk[a.idx]} ${escH(a.name)}（${a.pts}${a.j ? '，±' + a.j : ''}）${a.edited ? ' ✎' : ''}</option>`).join('');
+}
+function gmAiVals(i) {
+  const a = aiBoard().find(x => x.idx === i) || aiBoard()[0], def = AI_LV_BY_TIER[Math.max(0, Math.min(7, tierOf(a.pts)))];
+  return { i: a.idx, name: a.name, rank: gmAiRankOf(a.idx), pts: a.base, j: a.j, lv: a.lv || def, def };
+}
+function gmAiHtml() {
+  const first = gmAiList().find(e => e.ai), v = gmAiVals(first.idx);
+  const st = 'box-sizing:border-box;background:#020617;color:#fff;border:2px solid #475569;border-radius:8px;padding:8px;font-size:14px;';
+  const ip = (id, val, w, type, extra) => `<input id="${id}" type="${type || 'number'}" ${(type || 'number') === 'number' ? 'inputmode="numeric" min="0"' : 'maxlength="12"'} value="${escH(val)}" ${extra || ''} style="${st}${w}">`;
+  const lab = t => `<div style="font-size:10px;color:#94a3b8;margin:6px 0 2px">${t}</div>`;
+  return `<div style="margin-top:10px;border-top:1px dashed #fde04788;padding-top:10px"><div style="font-weight:800;color:#fde047;font-size:13px">🤖 調整 AI 排名／等級／名字</div>
+    <select id="gm-ai-sel" onchange="gmAiFill()" style="${st}width:100%;margin-top:6px">${gmAiOpts(v.i)}</select>
+    ${lab('名字')}${ip('gm-ai-name', v.name, 'width:100%;', 'text')}
+    <div style="display:flex;gap:6px"><div style="flex:1;min-width:0">${lab('排名')}${ip('gm-ai-rank', v.rank, 'width:100%;', 'number', 'data-orig="' + v.rank + '"')}</div>
+      <div style="flex:1;min-width:0">${lab('排位分（基準）')}${ip('gm-ai-pts', v.pts, 'width:100%;', 'number', 'data-orig="' + v.pts + '"')}</div>
+      <div style="flex:1;min-width:0">${lab('等級 Lv（1~15）')}${ip('gm-ai-lv', v.lv, 'width:100%;', 'number', 'data-def="' + v.def + '"')}</div></div>
+    ${lab('分數每日波動 ±（0 = 固定不動，最多 200）')}${ip('gm-ai-wave', v.j, 'width:100%;', 'number', 'max="200"')}
+    <div style="display:flex;gap:6px;margin-top:8px"><button onclick="gmAiApply()" style="${BTN}flex:2;background:#2563eb;padding:8px 4px">套用</button><button onclick="gmAiReset()" style="${BTN}flex:1;background:#475569;padding:8px 4px">還原此 AI</button><button onclick="gmAiResetAll()" style="${BTN}flex:1;background:#991b1b;padding:8px 4px">全部還原</button></div>
+    <div style="font-size:11px;color:#94a3b8;margin-top:4px;line-height:1.6">改「排名」會自動換算成排位分（兩者擇一改）。設了波動，分數會以基準分每天隨機加減（例如填 15 就是 ±15）；原本自動計分的 AI 會以目前分數當基準。排名以模擬名單（AI＋你）計算。等級：這隻 AI 當你的排位對手時，主堡血量／牌組等級照這個數字。改過的 AI（✎）遇到同段位時有 50% 機率當對手。有連上伺服器且你是伺服器 GM 時，設定會同步給所有玩家；否則只存在這台裝置。</div></div>`;
+}
+function gmAiFill() {
+  const g = id => document.getElementById(id), sel = g('gm-ai-sel'); if (!sel) return;
+  const v = gmAiVals(+sel.value);
+  g('gm-ai-name').value = v.name; g('gm-ai-rank').value = v.rank; g('gm-ai-rank').dataset.orig = v.rank;
+  g('gm-ai-pts').value = v.pts; g('gm-ai-pts').dataset.orig = v.pts; g('gm-ai-lv').value = v.lv; g('gm-ai-lv').dataset.def = v.def;
+  g('gm-ai-wave').value = v.j;
+}
+function gmAiRefresh(i) { const sel = document.getElementById('gm-ai-sel'); if (sel) { sel.innerHTML = gmAiOpts(i); sel.value = String(i); } gmAiFill(); }
+async function gmAiFetch() { if (!netOn()) return; try { const r = await sbRpc('gem_ai_get', {}); if (r && typeof r === 'object' && !Array.isArray(r)) GM_AI_REMOTE = r; } catch (e) { /* 伺服器還沒建 gem_ai_get 或離線：略過，仍可用本機設定 */ }
+  try { const o = await sbRpc('gem_ai_off_get', {}); if (o && typeof o === 'object' && !Array.isArray(o)) GM_AI_OFF = o; } catch (e) { /* 還沒執行 gem_ai_off.sql：略過 */ }
+  try { const w = await sbRpc('gem_ai_wave_get', {}); if (w && typeof w === 'object' && !Array.isArray(w)) GM_AI_WAVE = w; } catch (e) { /* 還沒執行 gem_ai_wave.sql：沒有波動 */ } }
+async function gmAiCommit(i, o) {   // 寫到伺服器（所有玩家可見）；失敗就退回只存本機。回傳說明文字
+  const empty = !(o.n || o.p != null || o.lv), j = !empty && o.p != null ? o.j || 0 : 0;
+  const why = e => { const m = String((e && e.message) || ''); return /not_gm/.test(m) ? '這個帳號不是伺服器 GM' : m.slice(0, 40) || '連線失敗'; };
+  const GA = SAVE.gmAi || (SAVE.gmAi = {});
+  let err = '';
+  if (netOn()) {
+    try {
+      await netCall('gem_ai_set', { p_idx: i, p_name: o.n || null, p_pts: o.p != null ? o.p : null, p_lv: o.lv || null }, 9000);
+      if (empty) delete GM_AI_REMOTE[i]; else { const r = Object.assign({}, o); delete r.j; GM_AI_REMOTE[i] = r; }
+      delete GA[i];
+      if (j || GM_AI_WAVE[i]) {   // 波動另外存一張表
+        try { await netCall('gem_ai_wave_set', { p_idx: i, p_j: j }, 9000); if (j) GM_AI_WAVE[i] = j; else delete GM_AI_WAVE[i]; }
+        catch (e) { GA[i] = { j }; persist(); return `（名字／分數／等級已同步；波動寫入失敗：${why(e)}，波動只存在這台裝置）`; }
+      }
+      persist(); return '（已同步，所有玩家都看得到）';
+    } catch (e) { err = why(e); }
+  }
+  if (empty) delete GA[i]; else GA[i] = Object.assign({}, o, { j });
+  persist(); return err ? `（伺服器寫入失敗：${err}；只存在這台裝置）` : '（離線，只存在這台裝置）';
+}
+async function gmAiApply() {
+  const g = id => document.getElementById(id), sel = g('gm-ai-sel'); if (!sel) return;
+  const i = +sel.value, GA = SAVE.gmAi || {}, o = Object.assign({}, GM_AI_REMOTE[i], GM_AI_WAVE[i] ? { j: GM_AI_WAVE[i] } : null, GA[i]);
+  const cur = aiBoard().find(x => x.idx === i), wEl = g('gm-ai-wave'), w = wEl.value === '' ? 0 : Math.floor(+wEl.value);
+  if (!Number.isFinite(w) || w < 0 || w > 200) return gmNote('波動請輸入 0 ~ 200', true);
+  const nm = g('gm-ai-name').value.trim().slice(0, 12);
+  if (!nm) return gmNote('名字不能空白', true);
+  if (nm === SIM_NAMES[i]) delete o.n; else o.n = nm;
+  const rEl = g('gm-ai-rank'), pEl = g('gm-ai-pts'), lEl = g('gm-ai-lv');
+  if (rEl.value !== '' && rEl.value !== rEl.dataset.orig) {   // 改了排名 → 換算排位分
+    const r = Math.floor(+rEl.value);
+    if (!Number.isFinite(r) || r < 1 || r > 99) return gmNote('排名請輸入 1 ~ 99', true);
+    const others = aiBoard().filter(a => a.idx !== i).concat(meEntry()).sort((a, b) => b.pts - a.pts || (a.me ? 1 : -1));
+    let p;
+    if (r <= 1) p = others[0].pts + 1;
+    else if (r > others.length) p = Math.max(31, others[others.length - 1].pts - 1);
+    else { const up = others[r - 2].pts, dn = others[r - 1].pts; p = up - dn >= 2 ? dn + 1 : up; }
+    o.p = Math.max(31, Math.min(100000, p));
+  } else if (pEl.value !== '' && pEl.value !== pEl.dataset.orig) {
+    const p = Math.floor(+pEl.value);
+    if (!Number.isFinite(p) || p < 31 || p > 100000) return gmNote('排位分請輸入 31 ~ 100000', true);
+    o.p = p;
+  }
+  if (w > 0 && o.p == null) o.p = Math.max(31, Math.min(100000, cur.pts));   // 波動需要基準分
+  o.j = w;
+  if (lEl.value === '') delete o.lv;
+  else {
+    const lv = Math.floor(+lEl.value);
+    if (!Number.isFinite(lv) || lv < 1 || lv > 15) return gmNote('等級請輸入 1 ~ 15', true);
+    if (lv !== +lEl.dataset.def || o.lv) o.lv = lv;
+  }
+  gmNote('儲存中…');
+  const how = await gmAiCommit(i, o); gmAiRefresh(i);
+  const a = aiBoard().find(x => x.idx === i);
+  gmNote(`已更新：${a.name}　排第 ${gmAiRankOf(i)} 名・${a.pts} 分${a.j ? `（基準 ${a.base}，每日 ±${a.j}）` : ''}${a.lv ? '・Lv' + a.lv : ''}${how}`);
+}
+async function gmAiReset() { const sel = document.getElementById('gm-ai-sel'); if (!sel) return; const i = +sel.value; if (SAVE.gmAiOff) delete SAVE.gmAiOff[i]; if (netOn()) { try { await netCall('gem_ai_off_reset', { p_idx: i }, 9000); delete GM_AI_OFF[i]; } catch (e) { /* 非 GM 或尚未建函式 */ } } const how = await gmAiCommit(i, {}); gmAiRefresh(i); gmNote('已還原這隻 AI' + how); }
+async function gmAiResetAll() {
+  const sel = document.getElementById('gm-ai-sel'); let how = '（已同步，所有玩家都看得到）';
+  if (netOn()) { try { await netCall('gem_ai_reset_all', {}, 9000); GM_AI_REMOTE = {}; } catch (e) { how = '（伺服器還原失敗：' + (/not_gm/.test(String((e && e.message) || '')) ? '這個帳號不是伺服器 GM' : '連線失敗') + '；只還原了這台裝置）'; } } else how = '（離線，只還原這台裝置）';
+  if (netOn() && Object.keys(GM_AI_WAVE).length) { try { await netCall('gem_ai_wave_reset', {}, 9000); GM_AI_WAVE = {}; } catch (e) { how = '（波動的伺服器還原失敗，請再試一次）'; } } else GM_AI_WAVE = {};
+  SAVE.gmAi = {}; SAVE.gmAiOff = {}; if (netOn()) { try { await netCall('gem_ai_off_reset', {}, 9000); GM_AI_OFF = {}; } catch (e) { /* 非 GM 或尚未建函式 */ } } persist(); gmAiRefresh(sel ? +sel.value : 0); gmNote('所有 AI 都已還原' + how);
+}
 function gmOff() { SAVE.gmOn = false; persist(); closePop('save-pop'); const e = document.getElementById('gm-panel'); if (e) e.remove(); }
 let GMFARM = false;
 function gmNote(t, bad) { const e = document.getElementById('gm-note'); if (e) { e.style.color = bad ? '#fca5a5' : '#86efac'; e.textContent = t; } }
@@ -3517,7 +3716,7 @@ function gmPanelHtml() {
   const inp = k => `<input id="gm-${k}" type="number" inputmode="numeric" min="1" value="1000" style="flex:1;min-width:0;box-sizing:border-box;background:#020617;color:#fff;border:2px solid #475569;border-radius:8px;padding:8px;font-size:14px">`;
   const row = (k, ic) => `<div style="display:flex;gap:6px;align-items:center;margin-top:6px"><span style="flex:none">${ic}</span>${inp(k)}<button onclick="gmGrant('${k}',1)" style="${BTN}flex:none;background:#16a34a;padding:8px 12px">發放</button><button onclick="gmGrant('${k}',-1)" style="${BTN}flex:none;background:#991b1b;padding:8px 12px">扣除</button></div>`;
   return `<div id="gm-panel" style="margin-top:14px;border:2px dashed #fde047;border-radius:10px;padding:10px"><div style="font-weight:800;color:#fde047">GM 面板</div>
-    ${row('gold', '💰')}${row('dia', diaSvg(18))}<div id="gm-note" style="min-height:20px;margin-top:6px;font-size:12px;color:#86efac"></div>${(EMBED || SA) ? gmExtraHtml() : ''}
+    ${row('gold', '💰')}${row('dia', diaSvg(18))}${gmRankHtml()}${gmAiHtml()}<div id="gm-note" style="min-height:20px;margin-top:6px;font-size:12px;color:#86efac"></div>${(EMBED || SA) ? gmExtraHtml() : ''}
     <button onclick="gmOff()" style="${BTN}width:100%;background:#475569;margin-top:4px">關閉 GM 帳號</button></div>`;
 }
 function checkImport() {
@@ -3537,6 +3736,7 @@ function checkImport() {
 function doImport() {
   if (!IMPORT_DATA) return;
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(IMPORT_DATA)); } catch (e) { return saveNote('瀏覽器不允許儲存，匯入失敗', true); }
+  try { sessionStorage.setItem('gem_force_push', '1'); } catch (e) { /* 略過 */ }
   SAVE_LOCK = true; location.reload();
 }
 function openWipe() {
@@ -3551,6 +3751,7 @@ function openWipe2() {
 }
 function doWipe() {
   try { localStorage.removeItem(SAVE_KEY); } catch (e) { return saveNote('瀏覽器不允許刪除', true); }
+  try { sessionStorage.setItem('gem_force_push', '1'); } catch (e) { /* 略過 */ }
   SAVE_LOCK = true; location.reload();
 }
 function diaBuy(n) {
@@ -4193,7 +4394,7 @@ function initGame() {
   emoteReset();
   FEEL.ended = false; FEEL.shake = 0; FEEL.hitstop = 0; FEEL.ring.length = 0; FEEL.suck.length = 0; FEEL.lastLen = 0;
   tutStop();
-  RANK_MODE = false; RANK_LIVE = false; AI_TIER = NEXT_AI_TIER; NEXT_AI_TIER = null; AI_EASE = NEXT_AI_EASE; NEXT_AI_EASE = 0; AI_BOOST = (AI_TIER != null && AI_TIER >= 4 && !AI_EASE && (rk().streak || 0) >= 3) ? 1 : 0; AI_DECK = NEXT_AI_DECK; NEXT_AI_DECK = null;
+  RANK_MODE = false; RANK_LIVE = false; AI_TIER = NEXT_AI_TIER; NEXT_AI_TIER = null; AI_EASE = NEXT_AI_EASE; NEXT_AI_EASE = 0; AI_BOOST = (AI_TIER != null && AI_TIER >= 4 && !AI_EASE && (rk().streak || 0) >= 3) ? 1 : 0; AI_DECK = NEXT_AI_DECK; NEXT_AI_DECK = null; AI_LV_OVR = NEXT_AI_LV; NEXT_AI_LV = null; AI_IDX = NEXT_AI_IDX; NEXT_AI_IDX = null;
   { const n = document.getElementById('ai-name'); if (n) n.textContent = 'detaru'; const b = document.getElementById('modal-restart-btn'); if (b) b.textContent = '再戰一局'; }
   { const n = document.getElementById('player-name'); if (n) n.textContent = prof().name; }
   setupBattle();
