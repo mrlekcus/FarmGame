@@ -360,13 +360,17 @@ function trainStop() {
 }
 
 /* ---------- 傳說蟲全服廣播：每 20 秒問一次伺服器有沒有新的（第一次只記下目前進度，不重播舊的）---------- */
-const trFeed = { last: null, fail: 0 };
+const trFeed = { last: null, fail: 0, at: 0 };
+/* 伺服器推播：火車事件走出海已經連著的 voyage:lobby 頻道（train_push.sql 在 train_run／train_member／train_feed 加觸發器廣播）。
+   頻道正常時輪詢只當保險、拉到 90～180 秒；頻道沒連上（或還沒裝 SQL 以外的情況）就維持原本的輪詢頻率。 */
+const trPushOk = () => typeof voy !== 'undefined' && !!voy && voy.ok && voy.topic === 'voyage:lobby';
 const TR_STN_NAME = { meadow: '草原站', mountain: '山間站', night: '夜行站' };
 async function trFeedPoll() {
   if (!ready || !sb || !me || document.hidden || trFeed.fail >= 3) return;
+  if (trPushOk() && trFeed.last !== null && Date.now() - trFeed.at < 170000) return;
   try {
     const first = trFeed.last === null, r = await rpc('train_feed_since', { p_after: trFeed.last });
-    trFeed.last = r.last | 0; trFeed.fail = 0;
+    trFeed.last = Math.max(trFeed.last | 0, r.last | 0); trFeed.fail = 0; trFeed.at = Date.now();
     if (first) return;
     (r.rows || []).slice(-3).forEach(x => {
       if (x.kind === 'open') return;   // 開團改用右上角招募卡（trNotePoll），這裡不重複提示
@@ -375,7 +379,7 @@ async function trFeedPoll() {
     });
   } catch (e) { trFeed.fail++; /* 伺服器還沒裝這段就略過 */ }
 }
-setInterval(trFeedPoll, 20000); setTimeout(trFeedPoll, 5000);
+setInterval(trFeedPoll, 60000); setTimeout(trFeedPoll, 5000);   // 省伺服器日誌：20 秒 → 60 秒
 
 /* ---------- 廣場上的火車：有團出發就開走，全部結束後倒車回站（時間用伺服器的，大家看到的一樣）---------- */
 const trPz = { away: false, dep: 0, end: 0, back: 0, at: 0, stale: true, fail: 0, whistle: 0 };
@@ -400,7 +404,7 @@ function trPlazaDx() {                                            // 回傳車�
 async function trPlazaPoll() {
   if (scene !== 'plaza') { trPz.stale = true; return; }
   if (!ready || !sb || trPz.fail >= 3 || document.hidden) return;
-  if (!trPz.stale && Date.now() - trPz.at < 4000) return;
+  if (!trPz.stale && Date.now() - trPz.at < (trPushOk() ? 120000 : 30000)) return;   // 省伺服器日誌：4 秒 → 30 秒；有推播時 120 秒（出發／回站時間已含在回傳裡，動畫不受影響）
   try {
     const r = await rpc('train_plaza'); trPz.at = Date.now(); trPz.stale = false; trPz.fail = 0;
     trPz.away = !!r.away; trPz.dep = r.depart_ms | 0; trPz.end = r.end_ms | 0; trPz.back = r.back_ms | 0;
@@ -432,7 +436,7 @@ function trResIcon(c, k) {
 /* ---------- 右上角招募卡（跟出海團一樣）：有人開團就跳出來，可以直接按「加入」；每 6 秒問一次，倒數每秒更新 ---------- */
 const trNoteEl = document.createElement('div'); trNoteEl.id = 'trnote'; trNoteEl.hidden = true; trNoteEl.setAttribute('aria-live', 'polite');
 document.querySelector('.stage').appendChild(trNoteEl);
-const trNotes = new Map(); let trNoteSig = '', trNoteFail = 0, trNoteCv = null, trNoteImg = '';
+const trNotes = new Map(); let trNoteSig = '', trNoteFail = 0, trNoteCv = null, trNoteImg = '', trNoteAt = 0;
 function trNoteUrl() {   // 小火車圖（只畫一次）
   if (!trNoteImg) {
     trNoteCv = document.createElement('canvas'); trNoteCv.width = 128; trNoteCv.height = 80;
@@ -450,9 +454,10 @@ function trNoteUrl() {   // 小火車圖（只畫一次）
 }
 async function trNotePoll() {
   if (!ready || !sb || !me || document.hidden || trNoteFail >= 3) return;
-  if (scene === 'train') { if (trNotes.size) { trNotes.clear(); trNoteRender(); } return; }
+  if (scene === 'train') { trNoteAt = 0; if (trNotes.size) { trNotes.clear(); trNoteRender(); } return; }   // 在車上不顯示；下車後第一輪一定重讀
+  if (trPushOk() && Date.now() - trNoteAt < 85000) return;
   try {
-    const list = await rpc('train_list_open'); trNoteFail = 0;
+    const list = await rpc('train_list_open'); trNoteFail = 0; trNoteAt = Date.now();
     const next = new Map();
     (Array.isArray(list) ? list : []).forEach(n => { const o = trNotes.get(n.id); next.set(n.id, { id: n.id, host: n.host_name || '旅人', tier: n.tier, n: n.n | 0, cap: n.cap | 0 || 8, dl: n.lobby_ms, hidden: o ? o.hidden : false }); });
     trNotes.clear(); next.forEach((v, k) => trNotes.set(k, v)); trNoteRender();
@@ -480,4 +485,35 @@ trNoteEl.addEventListener('click', e => {
   if (b.dataset.a === 'skip') { const n = trNotes.get(id); if (n) n.hidden = true; trNoteRender(); }
   else { trNotes.delete(id); trNoteRender(); trJoinRun(id); }
 });
-setInterval(trNotePoll, 6000); setTimeout(trNotePoll, 3000); setInterval(() => trNoteRender(true), 1000);
+setInterval(trNotePoll, 20000); setTimeout(trNotePoll, 3000);   /* 省伺服器日誌：6 秒 → 20 秒 */ setInterval(() => trNoteRender(true), 1000);
+
+/* ---------- 收到伺服器推播（voyage.js 的 voyage:lobby 頻道轉進來；收到的資料一律當作不可信）---------- */
+function trOnPush(kind, p) {
+  if (!p || typeof p !== 'object' || !ready) return;
+  const inT = (v, a, b, d) => { v = +v; return Number.isFinite(v) ? Math.min(b, Math.max(a, Math.round(v))) : d; };
+  if (kind === 'plaza') {
+    trPz.away = !!p.away; trPz.dep = inT(p.depart_ms, 0, 9e15, 0); trPz.end = inT(p.end_ms, 0, 9e15, 0); trPz.back = inT(p.back_ms, 0, 9e15, 0);
+    trPz.at = Date.now(); trPz.stale = false; trPz.fail = 0;
+    return;
+  }
+  if (kind === 'legend') {
+    const id = inT(p.id, 0, 9e15, 0);
+    if (trFeed.last === null) return;                    // 第一次輪詢還沒記下進度：不重播舊的
+    if (id && id <= trFeed.last) return;                 // 輪詢已經給過了
+    if (id) trFeed.last = id;
+    if (p.kind === 'open') return;
+    const msg = '✨ ' + String(p.name || '旅人').slice(0, 8) + ' 在' + (TR_STN_NAME[p.station] || '火車') + '抓到了傳說的「' + String(p.bug || '蟲').slice(0, 8) + '」！';
+    toast(msg, 5200); if (typeof addSys === 'function' && typeof vLog !== 'undefined' && vLog) addSys(msg); if (typeof chime === 'function') chime([79, 84, 88, 91], 0.09);
+    return;
+  }
+  if (scene === 'train' || typeof p.id !== 'string' || !UID_RE.test(p.id)) return;   // 在車上不顯示招募卡；下車後 trNotePoll 會重讀
+  if (kind === 'open') {
+    const o = trNotes.get(p.id);
+    trNotes.set(p.id, { id: p.id, host: String(p.host_name || '旅人').slice(0, 8), tier: inT(p.tier, 1, 3, 1), n: inT(p.n, 0, 8, 1), cap: inT(p.cap, 1, 8, 8), dl: inT(p.lobby_ms, 0, 9e15, 0), hidden: o ? o.hidden : false });
+    trNoteRender();
+  } else if (kind === 'count') {
+    const o = trNotes.get(p.id); if (o) { o.n = inT(p.n, 0, 8, o.n); trNoteRender(); }
+  } else if (kind === 'closed') {
+    if (trNotes.delete(p.id)) trNoteRender();
+  }
+}

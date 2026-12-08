@@ -48,6 +48,11 @@ function voyOpenChannel(topic) {
       .on('broadcast', { event: 'mystery' }, m => voyOnShip('mystery', m && m.payload))
       .on('broadcast', { event: 'roster' }, m => voyOnShip('roster', m && m.payload))
       .on('broadcast', { event: 'kicked' }, m => voyOnShip('kicked', m && m.payload))
+      .on('broadcast', { event: 'train_open' }, m => { if (typeof trOnPush === 'function') trOnPush('open', m && m.payload); })       // 火車事件共用這條頻道（train_push.sql）
+      .on('broadcast', { event: 'train_count' }, m => { if (typeof trOnPush === 'function') trOnPush('count', m && m.payload); })
+      .on('broadcast', { event: 'train_closed' }, m => { if (typeof trOnPush === 'function') trOnPush('closed', m && m.payload); })
+      .on('broadcast', { event: 'train_plaza' }, m => { if (typeof trOnPush === 'function') trOnPush('plaza', m && m.payload); })
+      .on('broadcast', { event: 'train_legend' }, m => { if (typeof trOnPush === 'function') trOnPush('legend', m && m.payload); })
       .subscribe(st => {
         if (voy.ch !== ch) return;
         if (st === 'SUBSCRIBED') { voy.ok = true; voy.bad = 0; if (!voy.cur) voyListOpen(); else voySync(); }

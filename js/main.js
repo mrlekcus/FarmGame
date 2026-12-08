@@ -18,7 +18,15 @@ async function boot() {
   if (sess && sess.user && sess.user.email) {
     await enter(sess.user.email.split('@')[0], sess.user.id);
   } else { bootEl.hidden = true; showAuth(); }
-  setInterval(() => { if (ready && !document.hidden) { resync(); touchSeen(); mailPoll(); } }, 60000);
+  /* 省伺服器日誌：每分鐘只檢查一次信箱（mailPoll 自己 5 分鐘才真的問），整包重抓 5 分鐘一次、上線標記 3 分鐘一次 */
+  let bgN = 0;
+  setInterval(() => {
+    if (!ready || document.hidden) return;
+    bgN++;
+    if (bgN % 5 === 0) resync();
+    if (bgN % 3 === 0) touchSeen();
+    mailPoll();
+  }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && ready) resync(); });
 }
 boot();
