@@ -310,7 +310,7 @@ async function openGem() {
   await Promise.race([gemLoadSave(), gemDelay(6000)]);
   if (tok !== gemTok || !gsOpen || !gs || gs.kind !== 'gem') return;   // 載入的時候已經站起來了
   gsFrame = document.createElement('iframe');
-  gsFrame.src = 'gem.html?embed=1&v=gs1';
+  gsFrame.src = 'gem.html?embed=1&v=gs2';
   gsFrame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;background:#0b140e';
   gsFrame.setAttribute('allow', 'fullscreen');
   gsEl.innerHTML = ''; gsEl.appendChild(gsFrame);
