@@ -345,7 +345,7 @@ function enterPlaza(info) {
         if (again.room !== roomInfo.room) enterPlaza(again);
       }
     } catch (e) { /* 下次再試 */ }
-  }, 20000);
+  }, 40000);   // 省伺服器日誌：20 秒 → 40 秒（後端 village_ttl_s = 60 秒，一定要比它小；要改 ttl 時這裡也要一起看）
 }
 function sayBye() { try { if (net && net.ok) net.ch.send({ type: 'broadcast', event: 'bye', payload: { i: myUid } }); } catch (e) { /* 略過 */ } }
 window.addEventListener('pagehide', sayBye);

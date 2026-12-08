@@ -5,11 +5,12 @@
    點一下（或按任一鍵）就重新連線、同步一次資料、音樂接著放。
    做法：休息中讓 document.hidden 回傳 true —— 各處「分頁在背景就不輪詢」的判斷（resync、火車、船、好友家、廣場…）會自動一起停，
    再發一次 visibilitychange 讓音樂和 main.js 的 resync 照原本的流程跑。 */
-const IDLE_MS = 15 * 60 * 1000;
-const IDLE_WARN_MS = 14 * 60 * 1000;     // 休息前一分鐘先提示一次
+const IDLE_MS = 8 * 60 * 1000;           // 省伺服器日誌：15 分鐘 → 8 分鐘
+const IDLE_WARN_MS = 7 * 60 * 1000;      // 休息前一分鐘先提示一次
+const IDLE_BUSY_MS = 30 * 60 * 1000;     // 船上／火車上／潛水中最久撐這麼久：超過 30 分鐘都沒有真的操作過，一樣進入休息（掛機不再永遠不休息）
 const IDLE_KEEP_MUSIC = false;           // true＝休息時音樂照放
 var idleRest = false;                    // var：讓 village.js 的心跳可以直接讀（不受載入順序影響）
-let idleAt = Date.now(), idleWarned = false, idleEl = null, idleNetSaved = null, idleLastNet = null;
+let idleAt = Date.now(), idleRealAt = Date.now(), idleWarned = false, idleEl = null, idleNetSaved = null, idleLastNet = null;
 
 /* document.hidden：休息中一律回報 true */
 try {
@@ -26,7 +27,7 @@ try {
 
 const idleBump = () => { idleAt = Date.now(); idleWarned = false; };
 ['keydown', 'pointerdown', 'touchstart', 'wheel'].forEach(ev => window.addEventListener(ev, e => {
-  if (!idleRest) { idleBump(); return; }
+  if (!idleRest) { idleBump(); idleRealAt = Date.now(); return; }
   if (ev === 'keydown') { e.stopImmediatePropagation(); if (e.key !== 'F5' && e.key !== 'F12') idleWake(); return; }   // 休息中：任一鍵繼續，這一下不要讓角色動
   if (ev !== 'wheel') e.stopImmediatePropagation();   // 點擊由卡片自己處理（click 才繼續，避免放開時點到底下的按鈕）
 }, { capture: true, passive: true }));
@@ -58,7 +59,7 @@ function idleSleep() {
 
 function idleWake() {
   if (!idleRest) return;
-  idleRest = false; idleBump();
+  idleRest = false; idleBump(); idleRealAt = Date.now();
   if (idleEl) { idleEl.remove(); idleEl = null; }
   try { if (typeof pressed !== 'undefined') pressed.length = 0; } catch (e) { /* 略過 */ }
   document.dispatchEvent(new Event('visibilitychange'));   // 音樂接著放、main.js 會 resync 一次
@@ -71,11 +72,11 @@ function idleWake() {
 setInterval(() => {
   if (idleRest) return;
   /* 還沒登入、登入畫面、船上／火車上／潛水中（多人同時進行）、或正在 iframe 小遊戲裡（操作不會傳到外面）：都當作有在動 */
-  const busy = typeof ready === 'undefined' || !ready || typeof me === 'undefined' || !me || (typeof authOpen !== 'undefined' && authOpen) ||
-    (typeof scene !== 'undefined' && (scene === 'boat' || scene === 'train')) || (typeof ocnOpen !== 'undefined' && ocnOpen) ||
-    (document.activeElement && document.activeElement.tagName === 'IFRAME');
-  if (busy) { idleBump(); return; }
-  const d = Date.now() - idleAt;
+  const hard = typeof ready === 'undefined' || !ready || typeof me === 'undefined' || !me || (typeof authOpen !== 'undefined' && authOpen) ||
+    (document.activeElement && document.activeElement.tagName === 'IFRAME');   // 還沒登入／登入畫面／iframe 小遊戲裡（操作不會傳到外面）：一律當作有在動
+  const soft = (typeof scene !== 'undefined' && (scene === 'boat' || scene === 'train')) || (typeof ocnOpen !== 'undefined' && ocnOpen);   // 多人同時進行：有限度地當作有在動
+  if (hard || (soft && Date.now() - idleRealAt < IDLE_BUSY_MS)) { idleBump(); return; }
+  const d = Date.now() - (soft ? idleRealAt : idleAt);
   if (d >= IDLE_MS) idleSleep();
   else if (d >= IDLE_WARN_MS && !idleWarned) { idleWarned = true; try { toast('再一分鐘沒有操作，就會進入休息'); } catch (e) { /* 略過 */ } }
 }, 15000);
