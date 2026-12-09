@@ -3909,7 +3909,7 @@ function renderHome() {
   if (sres || bres) setTimeout(() => showLines(sres ? '🏁 賽季結算' : '🎫 通行證結算', [...(sres ? sres.lines : []), ...(bres || [])]), 150);
 }
 setInterval(tickSlots, 1000);
-document.head.insertAdjacentHTML('beforeend', '<style>#gameover-modal,#gameover-modal *,#board-pop,#board-pop *,#lines-pop,#lines-pop *,#deck-modal,#deck-modal *,#home-modal,#home-modal *,#shop-modal,#shop-modal *,#save-pop,#save-pop *{touch-action:pan-y}</style>');
+document.head.insertAdjacentHTML('beforeend', '<style>#gameover-modal,#gameover-modal *,#board-pop,#board-pop *,#lines-pop,#lines-pop *,#deck-modal,#deck-modal *,#home-modal,#home-modal *,#shop-modal,#shop-modal *,#save-pop,#save-pop *{touch-action:pan-y}#bp-modal,#bp-modal *,#av-pick,#av-pick *,[id$="-scroll"],[id$="-scroll"] *,[style*="overflow-y:auto"],[style*="overflow-y:auto"] *{touch-action:pan-y}</style>');   /* 全域 touch-action:none 會讓手機不能捲動：通行證、頭像選擇、其他有捲軸的區塊都要放行直向滑動 */
 {
   const b = document.createElement('button');
   b.textContent = '🏠'; b.title = '主頁'; b.id = 'home-btn';
