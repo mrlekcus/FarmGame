@@ -243,7 +243,7 @@ const SCG_TSC = [
 const scgSt = { beat: -1, from: -1, t0: 0 };
 let scgPlay = null;   // 重播中：{ q: [{ ch, title, s, t, first }], i, title }
 function scgDraw(beat, t) {
-  const f = beat === 'pro' ? scgPro : (typeof beat === 'string' && beat[0] === 'v') ? SCG_VSC[+beat.slice(1)] : (typeof beat === 'string' && beat[0] === 'd') ? SCG_DSC[+beat.slice(1)] : (typeof beat === 'string' && beat[0] === 't') ? SCG_TSC[+beat.slice(1)] : SCG_SC[beat];
+  const f = beat === 'pro' ? scgPro : (typeof beat === 'string' && beat[0] === 'v') ? SCG_VSC[+beat.slice(1)] : (typeof beat === 'string' && beat[0] === 'd') ? SCG_DSC[+beat.slice(1)] : (typeof beat === 'string' && beat[0] === 't') ? SCG_TSC[+beat.slice(1)] : (typeof beat === 'string' && beat[0] === 'x') ? SCG_XSC[+beat.slice(1)] : SCG_SC[beat];
   if (f) f(t); else { sgR('#ffd2b0', 0, 0, 192, 60); sgGrass(60); }   // 之後新增的章節還沒畫 CG 時，先用一格晨光小村頂著
 }
 function scgFrame(cv, now) {
@@ -265,7 +265,7 @@ function scgRun(cv, beat) {
 }
 function scgThumb(cv, i) {
   const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; const old = g; g = c;
-  try { scgDraw(i, i === 5 ? 4.5 : i === 'pro' ? 5 : (typeof i === 'string' && i[0] === 'v') ? 3.2 : 1.6); r('#000', 0, 0, 192, 4); r('#000', 0, 104, 192, 4); } catch (e) { /* 略過 */ }
+  try { scgDraw(i, i === 5 ? 4.5 : i === 'pro' ? 5 : (typeof i === 'string' && i[0] === 'v') ? 3.2 : i === 'x2' ? 2.8 : 1.6); r('#000', 0, 0, 192, 4); r('#000', 0, 104, 192, 4); } catch (e) { /* 略過 */ }
   g = old;
 }
 const scgCanvas = beat => '<canvas data-scg="' + beat + '" width="192" height="108" style="display:block;width:100%;aspect-ratio:16/9;image-rendering:pixelated;border:3px solid var(--edge);border-radius:12px;background:#000;margin-top:8px"></canvas>';
@@ -294,6 +294,13 @@ function scgAlbumHtml(chs, d) {
     h += vs ? '<button type="button" data-a="scgplay" data-c="v' + i + '" style="' + vst + ';cursor:pointer">' + cv + lab + '</button>' : '<div style="' + vst + '">' + cv + lab + '</div>';
   });
   h += '</div>' + (vs ? '<button type="button" class="btn wide" data-a="scgplay" data-c="voy">▶ 重看出海劇情</button>' : '<small class="empty">第一次登上雷克斯號就會解鎖。</small>');
+  const xs = scgXmsSeen(), xst = 'border:2px solid var(--edge);border-radius:10px;overflow:hidden;background:#fff;padding:0;font:inherit;color:inherit;text-align:center;line-height:1.3';
+  h += '<p class="empty" style="margin:12px 0 2px"><b>聖誕篇</b>（雪原限定）</p><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0">';
+  SCG_XMS.forEach((a, i) => {
+    const cv = '<canvas data-th="x' + i + '" width="192" height="108" style="display:block;width:100%;aspect-ratio:16/9;image-rendering:pixelated' + (xs ? '' : ';filter:brightness(.3) saturate(.3)') + '"></canvas>', lab = '<span style="display:block;font-size:11px;padding:3px 2px">聖誕篇 ' + (i + 1) + '<br>' + (xs ? esc(a.title) : '？？？') + '</span>';
+    h += xs ? '<button type="button" data-a="scgplay" data-c="x' + i + '" style="' + xst + ';cursor:pointer">' + cv + lab + '</button>' : '<div style="' + xst + '">' + cv + lab + '</div>';
+  });
+  h += '</div>' + (xs ? '<button type="button" class="btn wide" data-a="scgplay" data-c="xmas">▶ 重看聖誕劇情</button>' : '<small class="empty">第一次走進聖誕雪原就會解鎖。</small>');
   return h;
 }
 
@@ -334,10 +341,11 @@ function scgAfter(root) {
 /* 布告欄卡片上的按鈕：處理完回傳 true，由呼叫的人重畫 */
 function scgClick(a, c) {
   if (a === 'scgplay' && (c === 'voy' || /^v\d$/.test(c))) { const q = scgVoyQ(c === 'voy' ? -1 : +c.slice(1)); if (!q.length) return true; scgSt.beat = -1; scgPlay = { q, i: 0, title: true }; return true; }
+  if (a === 'scgplay' && (c === 'xmas' || /^x\d$/.test(c))) { const q = scgXmsQ(c === 'xmas' ? -1 : +c.slice(1)); if (!q.length) return true; scgSt.beat = -1; scgPlay = { q, i: 0, title: true }; return true; }
   if (a === 'scgpick') {
     const p = scgPlay, ln = p && p.q[p.i]; if (!ln || !ln.opts || !ln.opts[+c]) return false;
     const o = ln.opts[+c], base = { ch: ln.ch, tag: ln.tag, title: ln.title, beat: ln.beat, first: false };
-    p.q.splice(p.i, 1, Object.assign({}, base, { s: 'me', t: o[0] }), Object.assign({}, base, { s: 'cpt', t: o[1] })); p.title = false; return true;
+    p.q.splice(p.i, 1, Object.assign({}, base, { s: 'me', t: o[0] }), Object.assign({}, base, { s: o[2] || 'cpt', t: o[1] })); p.title = false; return true;
   }
   if (a === 'scgplay') {
     const d = stData ? stData.done | 0 : 0, chs = ((stData && stData.chapters) || []).filter(x => x.ch <= d && (c === 'all' || x.ch === +c)), q = [];
@@ -440,4 +448,93 @@ function scgTrnIntro(after) {
 function scgTrnFinale(after) {
   if (!me || scgTrnSeen('b') || scgPlaying()) return false;
   scgTrnOpen(2, 3, () => { try { localStorage.setItem(scgTrnKey('b'), '1'); } catch (e) { /* 略過 */ } if (after) after(); }); return true;
+}
+
+
+/* ---------- 聖誕篇（聖誕雪原限定）：三幕。第一次走進雪原自動播一次（每個帳號一次，記在本機），之後可在布告欄「村莊故事」相簿重看 ----------
+   劇情沒有獎勵。對白格式同出海篇：s:'me' 加 opts:[[旅人的回應, 對方的回覆, 回覆的人], …]。 */
+const SCG_XMS = [
+  { title: '雪仗友誼賽', lines: [
+    { s: '', t: '（聖誕雪原的清晨。雪地上傳來一陣吵鬧聲。）' },
+    { s: 'oak', t: '各位，雪仗友誼賽開始！規矩只有一條：只准丟雪球，不准丟別的！' },
+    { s: 'li', t: '哈哈，阿洛，你那顆雪球根本沒瞄準嘛！' },
+    { s: 'luo', t: '吵死了，看招！' },
+    { s: '', t: '（咻——啪！一顆雪球，不偏不倚打在你臉上。）' },
+    { s: 'mo', t: '哎呀！對不起對不起，我丟歪了！你沒事吧？' },
+    { s: 'me', opts: [['沒事！我來反擊！', '太好了，那你站我這一隊！小心，老鯉叔的手很準喔。', 'mo'], ['好冰……不過好好玩。', '對吧！雪仗最棒的就是這樣。來，一起玩！', 'mo']] }
+  ] },
+  { title: '雪停之後', lines: [
+    { s: '', t: '（玩累了，大家一個一個回家去。雪原安靜下來，天也暗了。）' },
+    { s: 'oak', t: '還沒回去呀？來，陪我這個老頭子站一會兒。' },
+    { s: 'oak', t: '你們堆的雪人真好看。這讓我想起小時候聽過的一個傳說。' },
+    { s: 'oak', t: '聖誕夜裡，被用心堆起來的雪人，會偷偷眨一次眼。' },
+    { s: 'me', opts: [['真的嗎？', '我也沒親眼看過。所以每年，我都忍不住來看一看。', 'oak'], ['我來陪你一起等！', '好孩子。那就一起等等看吧。', 'oak']] }
+  ] },
+  { title: '會眨眼的雪人', lines: [
+    { s: '', t: '（夜深了。月光灑在雪原上，雪人們靜靜地站著。）' },
+    { s: '', t: '（……雪人的眼睛，好像亮了一下。）' },
+    { s: 'oak', t: '……你看到了嗎？' },
+    { s: 'me', opts: [['看到了！', '哈哈，我就說，傳說是真的。', 'oak'], ['好像是我眼花了？', '也許吧。不過這樣的夜晚，信一次也無妨。', 'oak']] },
+    { s: 'oak', t: '聖誕快樂。謝謝你，讓這個村子又多了一個值得記得的冬天。' }
+  ] }
+];
+const sgXSnow = (t, n, sp) => { for (let i = 0; i < n; i++) sgR('#ffffff', (i * 37 + t * sp * (1 + i % 3)) % 192, (i * 23 + t * 9 * (1 + i % 2)) % 108, i % 4 ? 1 : 2, i % 4 ? 1 : 2); };
+const sgXGlow = (x, y, rr, c, a) => { for (let i = rr; i > 0; i -= 3) sgA(c, a * (1 - i / rr) * .9, x - i, y - i, i * 2, i * 2); };
+const sgXBig = (f, k, x, y) => { g.save(); g.translate(x, y); g.scale(k, k); f(); g.restore(); };
+const sgXPine = (x, y, h) => { sgR('#6a4a30', x + 3, y - 4, 3, 5); [h, h * .7, h * .45].forEach((w, i) => { sgR('#2f7a56', x + 4 - w / 2, y - 8 - i * 7, w, 8); sgR('#ffffff', x + 4 - w / 2, y - 8 - i * 7, w, 2); }); };
+function sgXNight(t, blink) {
+  [['#1c2347', 0, 40], ['#2f3e78', 40, 26], ['#4a5d98', 66, 42]].forEach(([c, y, h]) => sgR(c, 0, y, 192, h));
+  for (let i = 0; i < 30; i++) if (i % 5 || Math.sin(t * 2 + i) > -.3) sgR(i % 3 ? '#fff6c8' : '#fff', (i * 53) % 192, (i * 29) % 46, 1, 1);
+  sgR('#fff6c0', 150, 8, 14, 14); sgR('#1c2347', 156, 6, 14, 14); sgR('#fff6c0', 152, 10, 10, 10); sgXGlow(158, 16, 22, '#bcd4ff', .35);
+  sgR('#e8f1fa', 0, 66, 192, 42); sgR('#ffffff', 0, 66, 192, 2);
+  for (let i = 0; i < 7; i++) sgXPine(2 + i * 28, 68, 12 + i % 2 * 3);
+  sgXBig(() => XMART.snowman(0, 0, 'bunny'), 1.6, 52, 84); sgXBig(() => XMART.snowman(0, 0, 'cat'), 1.6, 140, 84);
+  sgXBig(() => XMART.snowman(0, 0, 'classic'), 2.6, 96, 100);
+  [66, 126].forEach(x => { sgR('#5a4a3a', x, 90, 1, 12); sgR('#ffd34d', x - 2, 86, 5, 5); sgR('#fff6a8', x - 1, 87, 3, 3); sgXGlow(x, 88, 14, '#ffd34d', .35 + Math.sin(t * 3 + x) * .1); });
+  if (blink) {   // 雪人眨眼：臉上亮起一圈暖光、周圍閃小星星
+    const p = Math.max(0, Math.min(1, (t - 1.6) / 0.6)), q = p * (1 - Math.max(0, (t - 3.2) / 1.2));
+    if (q > 0) { sgXGlow(97, 52, 26, '#fff6a8', .55 * q); for (let i = 0; i < 6; i++) { const a = i * 1.05 + t * .8; sgA('#fff6a8', q, 97 + Math.cos(a) * 22, 50 + Math.sin(a) * 16, 2, 2); } }
+    if (t > 2 && t < 2.35) { sgR('#3a3348', 88, 50, 6, 3); sgR('#3a3348', 100, 50, 6, 3); }   // 眨眼那一下，眼睛變成一條線
+  }
+  sgNpc('oak', 2, 56, t); sgMe(142, 64); sgXSnow(t, 46, 3);
+}
+const SCG_XSC = [
+  t => {   // 雪仗友誼賽：白天，兩邊隔著雪牆對丟，村長當裁判
+    [['#9fd0f0', 0, 24], ['#c4e4f8', 24, 20], ['#e4f3fc', 44, 20]].forEach(([c, y, h]) => sgR(c, 0, y, 192, h));
+    sgR('#fff7cc', 164, 8, 12, 12); sgXGlow(170, 14, 18, '#fffbe0', .4);
+    sgR('#f4f9fd', 0, 58, 192, 50); sgR('#ffffff', 0, 58, 192, 2);
+    for (let i = 0; i < 7; i++) sgXPine(i * 30 + 6, 60, 12 + i % 2 * 3);
+    sgNpc('oak', 72, 34 + Math.round(Math.sin(t * 3)), t);
+    for (let i = 0; i < 8; i++) { sgR('#cfe3f2', 72 + i * 6, 56 + (i % 2) * 2, 7, 16); sgR('#fff', 72 + i * 6, 54 + (i % 2) * 2, 7, 4); }
+    sgNpc('li', 0, 58, t); sgNpc('luo', 36, 62, t); sgMe(108, 66); sgNpc('mo', 142, 60, t);
+    for (let i = 0; i < 4; i++) {   // 飛來飛去的雪球
+      const p = (t * .7 + i * .25) % 1, dir = i % 2 ? -1 : 1, x = (dir > 0 ? 24 : 150) + dir * p * 70, y = 44 - Math.sin(p * Math.PI) * 14 + (i % 2) * 6;
+      sgR('#bcd4ea', x, y + 2, 5, 3); sgR('#fff', x, y, 5, 4);
+    }
+    sgXSnow(t, 26, 2);
+  },
+  t => sgXNight(t, false),
+  t => sgXNight(t, true)
+];
+function scgXmsKey() { return 'dw_xms_' + (typeof authUser !== 'undefined' && authUser ? authUser : (me ? me.username : '')); }
+function scgXmsSeen() { try { return !!localStorage.getItem(scgXmsKey()); } catch (e) { return false; } }
+function scgXmsQ(only) {   // only：-1＝三幕全播，0~2＝只播那一幕
+  const q = [];
+  SCG_XMS.forEach((a, k) => { if (only >= 0 && only !== k) return; a.lines.forEach((x, j) => q.push({ ch: 0, tag: '聖誕篇', title: a.title, beat: 'x' + k, s: x.s, t: x.t, opts: x.opts, first: j === 0 })); });
+  return q;
+}
+function scgXmsOpen(auto) {
+  bdOpen = true; pressed.length = 0; bdData = null; bdTab = 'story'; scgSt.beat = -1;
+  scgPlay = { q: scgXmsQ(-1), i: 0, title: true, auto: !!auto };
+  renderBoard(); bdEl.hidden = false; bdCard.focus();
+}
+/* 第一次走進聖誕雪原：自動播一次（每個帳號一次，記在本機）；有別的視窗開著就等一等 */
+function scgXmsCheck(n) {
+  n = n | 0; if (!me || scgXmsSeen()) return;
+  setTimeout(() => {
+    if (!ready || !me || authOpen || scene !== 'snow') return;
+    if (paused()) { if (n < 15) scgXmsCheck(n + 1); return; }
+    try { localStorage.setItem(scgXmsKey(), '1'); } catch (e) { /* 略過 */ }
+    scgXmsOpen(true);
+  }, n ? 2000 : 1500);
 }

@@ -58,6 +58,7 @@ function enterSnow() {
   view.snap = true; fitView(); lastPosKey = ''; posAcc = 999; trackSelf(); syncBgm();
   xmReset(); xmLoadMen();
   toast('來到聖誕雪原！穿過紅旗就是雪戰場', 3600);
+  if (typeof scgXmsCheck === 'function') scgXmsCheck();   // 第一次進雪原：播聖誕篇劇情 CG
 }
 function leaveSnow(silent) {
   if (scene !== 'snow') return;
