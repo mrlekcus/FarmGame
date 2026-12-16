@@ -319,7 +319,7 @@ const plotCap = () => lv ? PLOT_CAP[Math.min(lv.pl, 10) - 1] : 999;
 const nextCap = () => lv && lv.pl < 10 ? PLOT_CAP[lv.pl] : 0;
 const farmable = (x, y) => farmBase(x, y);
 const walkable = (x, y) => x >= 0 && y >= 0 && x < W && y < H &&
-  (K[y][x] === G || K[y][x] === P || K[y][x] === PR) && !plBlocked(x, y) && (scene !== 'house' || !houseBlocked(x, y)) && !(scene === 'town' && (x === MXT || x === MXT + 1) && y === MYT && merchantHere()) && !(scene === 'farm' && yardBlocks(x, y));
+  (K[y][x] === G || K[y][x] === P || K[y][x] === PR) && !plBlocked(x, y) && (scene !== 'house' || !houseBlocked(x, y)) && !(scene === 'snow' && xmBlocked(x, y)) && !(scene === 'town' && (x === MXT || x === MXT + 1) && y === MYT && merchantHere()) && !(scene === 'farm' && yardBlocks(x, y));
 function tryMove(dir) {
   const d = DIRS[dir];
   pl.face = dir;

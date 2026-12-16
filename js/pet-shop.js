@@ -391,7 +391,7 @@ function petCtx(i, fn) {
   try { return fn(); } finally { petMine = sm; petFol = sf; }
 }
 
-const PET_SCENES = { farm: 1, town: 1, forest: 1, swamp: 1, plaza: 1, house: 1 };   // 進自己的家也會跟進來（去朋友家也會跟去，朋友看得到）
+const PET_SCENES = { snow: 1, farm: 1, town: 1, forest: 1, swamp: 1, plaza: 1, house: 1 };   // 進自己的家也會跟進來（去朋友家也會跟去，朋友看得到）
 /* 外出設定（存在伺服器 pets.fmode）：stay 留在家／close 貼身／free 自由走動（預設）。留在家時只有在自己家裡看得到牠 */
 const petModeOf = p => { const m = p && p.mode; return m === 'stay' || m === 'close' ? m : 'free'; };   // 外出模式每隻各自設定
 const petMode = () => petModeOf(petMine);

@@ -56,7 +56,8 @@ let lkOpen = false, bdOpen = false, ckOpen = false, rcOpen = false, mcOpen = fal
 let syOpen = false, lvOpen = false, cdOpen = false, dexOpen = false, qOpen = false, dsOpen = false, emOpen = false, stOpen = false, imm = false, sheetOpen = false, trOpen = false;
 let pnOpen = false, mnOpen = false, seOpen = false, mbOpen = false, seaOpen = false;   // seOpen：NPC 換種子視窗
 let petOpen = false;
-const paused = () => seOpen || mbOpen || seaOpen || anOpen || lkOpen || bdOpen || ckOpen || rcOpen || mcOpen || mnOpen || dgOpen || lvOpen || cdOpen || dexOpen || qOpen || dsOpen || pnOpen || stOpen || trOpen || (imm && sheetOpen) || frOpen || mlOpen || bagOpen || shopOpen || makerOpen || authOpen || vyOpen || vmOpen || gmOpen || gmbOpen || fOpen || syOpen || petOpen || cfOpen || gsOpen || gsNpcOpen || cgOpen || bbOpen || tcOpen || ocnOpen || !ready;
+let xmUI = false;   // 聖誕雪原：雪人造型視窗
+const paused = () => xmUI || seOpen || mbOpen || seaOpen || anOpen || lkOpen || bdOpen || ckOpen || rcOpen || mcOpen || mnOpen || dgOpen || lvOpen || cdOpen || dexOpen || qOpen || dsOpen || pnOpen || stOpen || trOpen || (imm && sheetOpen) || frOpen || mlOpen || bagOpen || shopOpen || makerOpen || authOpen || vyOpen || vmOpen || gmOpen || gmbOpen || fOpen || syOpen || petOpen || cfOpen || gsOpen || gsNpcOpen || cgOpen || bbOpen || tcOpen || ocnOpen || !ready;
 
 /* ---------- 小提示與特效 ---------- */
 const toastEl = $('toast');

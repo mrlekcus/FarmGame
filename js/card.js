@@ -239,6 +239,7 @@ function renderCard() {
     if (cd.self) {
       h += '<div class="gmrow"><input class="nameinput" id="cd-bio" type="text" maxlength="80" autocomplete="off" placeholder="寫一句自我介紹（好友看得到）" value="' + esc(cd.bio || '') + '"><button type="button" class="btn small" data-a="bio">儲存</button></div>';
       if (cdMsg) h += '<p class="mk-msg">' + esc(cdMsg) + '</p>';
+      if (typeof xmOpenTitles === 'function') h += '<button type="button" class="btn ghost wide" data-a="xmtitle">聖誕雪原稱號</button>';
     } else h += '<div class="cdbio">' + (cd.bio ? esc(cd.bio) : '<span style="opacity:.5">這個人還沒有寫自我介紹</span>') + '</div>';
     h += '<div class="cdlv"><div><b>' + (cd.pl | 0) + '</b>玩家</div><div><b>' + (cd.farm | 0) + '</b>農耕</div><div><b>' + (cd.fish | 0) + '</b>釣魚</div><div><b>' + (cd.bug | 0) + '</b>捕蟲</div><div><b>' + (cd.cook != null ? (cd.cook | 0) : cd.self ? ckLv() : '–') + '</b>烹飪</div></div>';
     h += '<p class="empty">魚圖鑑 ' + (st.fish_found | 0) + '/' + (st.fish_total | 0) + ' · 蟲蝶圖鑑 ' + (st.bug_found | 0) + '/' + (st.bug_total | 0) + ' · 釣到 ' + (st.fish_caught | 0) + ' 條 · 抓到 ' + (st.bug_caught | 0) + ' 隻<br>田 ' + (st.plots | 0) + ' 塊 · 家具 ' + (st.furniture | 0) + ' 件 · 好友 ' + (st.friends | 0) + ' 位 · 加入 ' + (st.days | 0) + ' 天</p>';
@@ -303,6 +304,7 @@ cdCard.addEventListener('click', async e => {
   if (a === 'close') closeCard();
   else if (a === 'retry') loadCard();
   else if (a === 'lv') { closeCard(); openLevels(); }
+  else if (a === 'xmtitle') { closeCard(); xmOpenTitles(); }
   else if (a === 'lk') { cdLocked = true; cdMsg = ''; renderCard(); cdEl.scrollTop = 0; }
   else if (a === 'lkback') { cdLocked = false; cdMsg = ''; renderCard(); cdEl.scrollTop = 0; }
   else if (a === 'gift') { const u = cd && cd.uid; closeCard(); if (u && isFriend(u)) openMail(u); else toast('要先成為好友才能寄明信片'); }

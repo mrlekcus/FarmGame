@@ -134,6 +134,8 @@ function updateTip() {
       if (K[y][x] === GT) s = '門口：按動作鍵回農場。';
       else if (hit) s = ((defOf(hit.k) || {}).name || '') + (DISP[hit.k] ? '：按動作鍵' + (visiting ? '看展示品' : '換展示品') : hit.k === 'shelf' && !edit.on ? (visiting ? '：按動作鍵看屋主的圖鑑' : '：按動作鍵看圖鑑、設定要不要開放給朋友') : hit.k === 'kitchen' && !edit.on ? '：按動作鍵做料理' : STYLER[hit.k] && !edit.on && (!visiting || hit.k === 'mirror') ? '：按動作鍵換造型' : hit.k === 'tv' && !edit.on ? '：按動作鍵換頻道、看今日情報' : hit.k === 'piano' && !edit.on ? '：按動作鍵彈琴' : BATH_ACT[hit.k] && !edit.on ? '：按動作鍵' + BATH_ACT[hit.k].hint : SEAT[hit.k] && !edit.on ? '：按動作鍵' + (SEAT[hit.k] === 'lie' ? '躺下' : '坐下') : fxHint(hit));
     }
+  } else if (scene === 'snow') {
+    s = xmTip(x, y);
   } else if (scene === 'plaza') {
     s = '和朋友聊聊天吧，下方可以打字。';
     if (pose) s = '坐著休息中…按方向鍵或動作鍵起身。';
@@ -141,6 +143,7 @@ function updateTip() {
     if (x >= 0 && y >= 0 && x < W && y < H) {
       const rp = remoteAt(x, y);
       if (K[y][x] === GT) s = '出口：按動作鍵回農場。';
+      else if ((K[y][x] === XMG || K[y][x] === XMP) && xmCan()) s = '拐杖糖柱（東邊出口）：按動作鍵進入聖誕雪原。';
       else if (K[y][x] === SWG) s = plv() < featNeed.swamp ? '石拱門（西邊出口）：玩家 Lv.' + featNeed.swamp + ' 才能通過。' : '石拱門（西邊出口）：按動作鍵進入霧語沼澤（有新的魚和蟲蝶）。';
       else if (K[y][x] === SWS) s = '告示牌：霧語小徑。按動作鍵看看寫了什麼。';
       else if (K[y][x] === SWP) s = '古老的石柱。';

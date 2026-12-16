@@ -12,7 +12,7 @@ const vPanel = $('village'), vList = $('v-list'), vLog = $('v-log');
 function nameTag(txt, cx, cy, col) {
   ctx.font = '800 5px "Chiron GoRound TC", "Noto Sans TC", sans-serif';
   ctx.lineJoin = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(122,74,74,.9)';
-  const tk = typeof ocnTitleOfName === 'function' ? ocnTitleOfName(txt) : null, tt = tk && typeof OCN_TITLE !== 'undefined' ? OCN_TITLE[tk] : null;
+  const xk = typeof xmTitleOfName === 'function' ? xmTitleOfName(txt) : null, tk = typeof ocnTitleOfName === 'function' ? ocnTitleOfName(txt) : null, tt = xk && typeof XM_TITLES !== 'undefined' && XM_TITLES[xk] ? XM_TITLES[xk] : tk && typeof OCN_TITLE !== 'undefined' ? OCN_TITLE[tk] : null;   // 聖誕稱號有戴就優先，沒戴才顯示海洋稱號
   if (tt) {   // 海洋稱號：彩色小標籤放在名字前面
     ctx.textAlign = 'left';
     const pw = Math.ceil(ctx.measureText(tt[1]).width) + 4, nw = ctx.measureText(txt).width, x0 = Math.round(cx - (pw + 2 + nw) / 2);
@@ -54,13 +54,13 @@ const typingOn = rp => !!rp.typing && performance.now() - rp.typing < 6000;   //
 /* 同步的「世界」：p 廣場、t 塔羅屋、h 屋子（拜訪朋友或自己的家，各屋子有自己的頻道）。
    廣場和塔羅屋共用同一條村頻道，靠位置訊息裡的 w 分開；只有和自己同一個世界的人才會畫出來。 */
 const TR_WK = { car: 'r', meadow: 'e', mountain: 'o', night: 'l' };   // 火車團：車廂和三個站各是一個「世界」，只看得到同一處的人
-const worldKey = () => scene === 'train' ? (TR_WK[tr.sub] || 'r') : scene === 'swamp' ? 's' : scene === 'cafe' ? 'c' : scene === 'arcade' ? 'g' : scene === 'temple' ? 'm' : scene === 'church' ? 'k' : scene === 'tarot' ? 't' : scene === 'house' ? 'h' : scene === 'boat' ? 'b' : 'p';
-const syncScene = () => scene === 'train' || scene === 'plaza' || scene === 'swamp' || scene === 'tarot' || scene === 'cafe' || scene === 'arcade' || scene === 'temple' || scene === 'church' || scene === 'boat' || (scene === 'house' && !!net);
+const worldKey = () => scene === 'train' ? (TR_WK[tr.sub] || 'r') : scene === 'swamp' ? 's' : scene === 'snow' ? 'x' : scene === 'cafe' ? 'c' : scene === 'arcade' ? 'g' : scene === 'temple' ? 'm' : scene === 'church' ? 'k' : scene === 'tarot' ? 't' : scene === 'house' ? 'h' : scene === 'boat' ? 'b' : 'p';
+const syncScene = () => scene === 'snow' || scene === 'train' || scene === 'plaza' || scene === 'swamp' || scene === 'tarot' || scene === 'cafe' || scene === 'arcade' || scene === 'temple' || scene === 'church' || scene === 'boat' || (scene === 'house' && !!net);
 const hereRp = rp => (rp.w || 'p') === worldKey();
-const worldOf = w => w === 'r' || w === 'e' || w === 'o' || w === 'l' ? w : w === 's' ? 's' : w === 'c' ? 'c' : w === 'g' ? 'g' : w === 'm' ? 'm' : w === 'k' ? 'k' : w === 't' ? 't' : w === 'h' ? 'h' : w === 'b' ? 'b' : 'p';
-const worldW = w => w === 'r' ? TRW : w === 'e' || w === 'o' || w === 'l' ? MDW : w === 's' ? SWW : w === 'c' ? CFW : w === 'g' ? GSW : w === 'm' || w === 'k' ? TCW : w === 't' ? RMW : w === 'h' ? houseMapW() : w === 'b' ? BTW : PLW;
-const worldH = w => w === 'r' ? TRH : w === 'e' || w === 'o' || w === 'l' ? MDH : w === 's' ? SWH : w === 'c' ? CFH : w === 'g' ? GSH : w === 'm' || w === 'k' ? TCH : w === 't' ? RMH : w === 'h' ? houseMapH() : w === 'b' ? BTH : PLH;
-const WORLD_IN = { s: '來到霧語沼澤', p: '來到廣場', c: '進了咖啡廳', g: '進了遊戲店', m: '進了福神廟', k: '進了小教堂', t: '進了塔羅屋', h: '來到屋子裡', b: '上船了', r: '上車了', e: '來到草原站', o: '來到山間站', l: '來到夜行站' };
+const worldOf = w => w === 'x' ? 'x' : w === 'r' || w === 'e' || w === 'o' || w === 'l' ? w : w === 's' ? 's' : w === 'c' ? 'c' : w === 'g' ? 'g' : w === 'm' ? 'm' : w === 'k' ? 'k' : w === 't' ? 't' : w === 'h' ? 'h' : w === 'b' ? 'b' : 'p';
+const worldW = w => w === 'x' ? XMW : w === 'r' ? TRW : w === 'e' || w === 'o' || w === 'l' ? MDW : w === 's' ? SWW : w === 'c' ? CFW : w === 'g' ? GSW : w === 'm' || w === 'k' ? TCW : w === 't' ? RMW : w === 'h' ? houseMapW() : w === 'b' ? BTW : PLW;
+const worldH = w => w === 'x' ? XMH : w === 'r' ? TRH : w === 'e' || w === 'o' || w === 'l' ? MDH : w === 's' ? SWH : w === 'c' ? CFH : w === 'g' ? GSH : w === 'm' || w === 'k' ? TCH : w === 't' ? RMH : w === 'h' ? houseMapH() : w === 'b' ? BTH : PLH;
+const WORLD_IN = { x: '來到聖誕雪原', s: '來到霧語沼澤', p: '來到廣場', c: '進了咖啡廳', g: '進了遊戲店', m: '進了福神廟', k: '進了小教堂', t: '進了塔羅屋', h: '來到屋子裡', b: '上船了', r: '上車了', e: '來到草原站', o: '來到山間站', l: '來到夜行站' };
 const remoteAt = (x, y) => {
   let hit = null;
   remotes.forEach(rp => { if (rp.tx === x && rp.ty === y && hereRp(rp)) hit = rp; });
@@ -288,6 +288,7 @@ function startNet(rm, priv, tries) {
       .on('broadcast', { event: 'chat' }, m => onChat(m && m.payload))
       .on('broadcast', { event: 'typing' }, m => onTyping(m && m.payload))
       .on('broadcast', { event: 'fish' }, m => onFish(m && m.payload))
+      .on('broadcast', { event: 'xm' }, m => { try { onSnowMsg(m && m.payload); } catch (e) { /* 雪原同步出錯不要影響其他功能 */ } })
       .on('broadcast', { event: 'show' }, m => onShow(m && m.payload))
       .on('broadcast', { event: 'emo' }, m => onEmo(m && m.payload))
       .on('broadcast', { event: 'cf' }, m => { try { onCafeMsg(m && m.payload); } catch (e) { /* 咖啡廳同步出錯不要影響其他功能 */ } })
@@ -356,7 +357,8 @@ function leaveVillage(silent) {
   leaveChurch(true);
   leaveLekcus(true);
   pAct = null; pIn = null; hidePactBox(); sayBye(); stopNet(); clearInterval(pingTimer); if (pose && (pose.bench || pose.ground)) pose = null;
-  const was = scene === 'plaza';
+  const was = scene === 'plaza' || scene === 'snow';
+  if (typeof xmClosePick === 'function') xmClosePick();
   scene = 'farm'; K = kind; W = BW; H = BH; roomInfo = null; remotes.clear(); myBubble = null; myShow = null;
   vPanel.hidden = true;
   if (sb && ready) rpc('village_leave').catch(() => {});
@@ -393,7 +395,7 @@ function sendPos(dt) {
 /* 看門狗：頻道連上後如果掉線又沒自己恢復，就整條重建；回到前景、網路恢復時也會檢查 */
 function netWatch(force) {
   if (!ready || !sb) return;
-  if (net && (scene === 'train' || scene === 'plaza' || scene === 'swamp' || scene === 'tarot' || scene === 'cafe' || scene === 'arcade' || scene === 'temple' || scene === 'church' || scene === 'house' || scene === 'boat')) {
+  if (net && (scene === 'snow' || scene === 'train' || scene === 'plaza' || scene === 'swamp' || scene === 'tarot' || scene === 'cafe' || scene === 'arcade' || scene === 'temple' || scene === 'church' || scene === 'house' || scene === 'boat')) {
     const st = net.ch.state;
     if (st === 'joined') {
       net.bad = 0; if (!net.ok) { net.ok = true; trackSelf(); }

@@ -177,6 +177,7 @@ function update(dt) {
   moodAcc += dt;
   if (moodAcc > 1000) { moodAcc = 0; if (Music) { Music.setMood(darkness(world().min), scene === 'plaza'); syncBgm(); } updateBuffChip(); updateCheer(); updateCheer5(); }
   fishTick();
+  xmTick();
   if (vfOn) { pressed.length = 0; vfTick(dt); }
   cookTick();
   if (scene === 'cafe') cafeTick(dt);
@@ -205,7 +206,7 @@ function update(dt) {
   }
   if (pl.prog >= 1) {
     const d = pressed[pressed.length - 1];
-    if (d) tryMove(d); else if (autoPath) pathStep();
+    if (xmStunned()) autoPath = null; else if (d) tryMove(d); else if (autoPath) pathStep();
     if (pl.prog === 0 && over > 0) pl.prog = Math.min(0.6, over / stepMs());
   }
   if (actQueued) { actQueued = false; act(); }

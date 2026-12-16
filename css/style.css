@@ -1463,3 +1463,17 @@ body.imm .camhint{display:block}
 .ocdc{display:block;width:120px;height:84px;border-radius:8px;overflow:hidden;background:#2a6cae}
 .ocdc canvas{width:100%;height:100%;image-rendering:pixelated;display:block}
 .ocdc.q{display:flex;align-items:center;justify-content:center;font-size:30px;color:#fff;background:#8a9aa8}
+
+/* 聖誕雪原 */
+.xmhud { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); z-index: 3; pointer-events: none; white-space: pre; text-align: center; font-weight: 800; font-size: 13px; line-height: 1.6; color: #fff; background: rgba(90, 55, 70, .88); border-radius: 14px; padding: 5px 14px; }
+.xmpick { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 10px; }
+.xmpick button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px; }
+.xmpick canvas { width: 64px; height: 80px; image-rendering: pixelated; }
+body.imm .xmhud { top: calc(env(safe-area-inset-top, 0px) + 52px); }
+
+.xmtl { display: grid; grid-template-columns: 1fr; gap: 6px; margin: 8px 0 10px; }
+.xmt { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; background: #fff; border: 2px solid var(--edge); border-radius: 14px; font: 600 12px/1.3 var(--f-display); color: var(--ink); cursor: pointer; text-align: left; }
+.xmt small { opacity: .75; text-align: right; }
+.xmt.on { border-color: #e0709a; background: #fff1f5; }
+.xmt.lock { opacity: .6; cursor: default; }
+.xmt .octt { white-space: nowrap; flex: none; }

@@ -98,6 +98,7 @@ function act() {
     if (fishing) { fishAct(); return; }
     if (k2 === GT) leaveVillage();
     else if (k2 === SWG) { if (!featLocked('swamp', x, y)) enterSwamp(); }
+    else if (k2 === XMG && xmCan()) enterSnow();
     else if (k2 === SWS) toast('告示牌：霧語小徑（玩家 Lv.' + featNeed.swamp + ' 才能通過）——石拱門後面是一片被霧籠罩的沼澤，有外面看不到的魚和蟲蝶。');
     else if (k2 === SWP) pop(x, y, '古老的石柱', '#ffffff');
     else if (k2 === WA && curTool().id === 'rod') startFish(x, y);
@@ -149,6 +150,7 @@ function act() {
   if (scene === 'town') { townAct(x, y); return; }
   if (scene === 'forest') { forestAct(x, y); return; }
   if (scene === 'swamp') { swampAct(x, y); return; }
+  if (scene === 'snow') { snowAct(x, y); return; }
   if (scene === 'cave') { caveAct(x, y); return; }
   if (scene === 'barn') { barnAct(x, y); return; }
   if (scene === 'stylist') { stylistAct(x, y); return; }

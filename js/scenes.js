@@ -233,6 +233,7 @@ function quietToFarm() {                 // 從任何場景安靜地回到農場
   if (scene === 'house') leaveHouse(true);
   if (scene === 'stylist') leaveStylist(true);
   if (scene === 'swamp') leaveSwamp(true);
+  if (scene === 'snow') leaveSnow(true);
   if (scene === 'cave') leaveCave(true);
   if (scene === 'forest') leaveForest(true);
   if (scene === 'town') leaveTown(true);

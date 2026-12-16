@@ -159,7 +159,7 @@ function drawTapMark(now) {
 function draw(now) {
   g = ctx;
   syncCanvasRows();
-  SEA = seasonAt(srvNow());
+  SEA = scene === 'snow' ? 'winter' : seasonAt(srvNow());   // 聖誕雪原永遠是冬天
   {
     const s = curS(), vw = cv.width / s, vh = cv.height / s, e0 = pl.prog;
     const free = camFree();   // 佈置模式：鏡頭由手指控制（decor.js 的 cam），不跟角色
@@ -190,6 +190,7 @@ function draw(now) {
   else if (scene === 'temple' || scene === 'church') drawTcRoom(now);
   else if (scene === 'boat') drawBoatScene(now);
   else if (scene === 'train') drawTrainScene(now);
+  else if (scene === 'snow') drawSnowGround(now);
   else {
   for (let ty = 0; ty < H; ty++) for (let tx = 0; tx < W; tx++) {
     const k = K[ty][tx], px = tx * T, py = ty * T;
@@ -197,6 +198,7 @@ function draw(now) {
     else if (k === P) drawPath(px, py, tx, ty);
     else if (k === PR) drawPier(px, py, tx, ty, now);
     else if (k === TR) drawTree(px, py, tx, ty);
+    else if (scene === 'plaza' && (k === XMG || k === XMP)) xmDrawPlazaGate(k, px, py, tx, ty);
     else if (k === TC) drawChopTree(px, py, tx, ty, CHOPS.findIndex(q => q[0] === tx && q[1] === ty));
     else if (k === GT || k === FG || k === TG || k === FW || k === FE) { drawPath(px, py, tx, ty); drawGate(px, py, now); }
     else if (k === SWG) { drawPath(px, py, tx, ty); drawSwampArch(px, py, tx, ty, now); }
@@ -281,6 +283,8 @@ function draw(now) {
   if (typeof petRemoteEnts === 'function') petRemoteEnts(now, ents);
   if (typeof petHostEnts === 'function') petHostEnts(now, ents);
   if (scene === 'house') houseEnts(now).forEach(en => ents.push(en));
+  if (scene === 'plaza') xmPlazaEnts(now, ents);
+  if (scene === 'snow') snowEnts(now, ents);
   if (scene === 'barn') barnEnts(now, ents);
   if (scene === 'tarot') lekcusEnts(now, ents);
   if (scene === 'cafe') cafeEnts(now, ents);
@@ -368,7 +372,8 @@ function draw(now) {
   if (scene === 'plaza') drawPlazaLight(now, w, dark);
   drawBuffFx(now, dark);   // 外觀型 buff：提燈／月光的光暈、愛心音符星星花瓣（js/cooking.js）
   // 廣場早晚光影（方案 B）：霧、斜光、路燈、螢火蟲
-  if (w.wet && !indoors) {
+  if (scene === 'snow') drawSnowFall(now);
+  else if (w.wet && !indoors) {
     if (w.snow) {
       r('rgba(225,238,255,.16)', 0, 0, W * T, H * T);
       rain.forEach((d, i) => { const s = i % 3 === 0 ? 2 : 1; r('rgba(255,255,255,.95)', d.x | 0, d.y | 0, s, s); });

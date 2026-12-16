@@ -666,6 +666,7 @@ function voyageInit() {
   loadBuild(); bldOpenChannel();
   if (typeof trainInit === 'function') trainInit();
   if (typeof oceanInit === 'function') oceanInit();
+  if (typeof xmTitlesInit === 'function') xmTitlesInit();
   voy.notes.clear(); voyRenderNotes();
   rpc('voyage_mine').then(v => {
     if (v && v.id && scene !== 'boat') enterBoat(v, v.me && v.me.back ? v.me.back : { scene: 'farm' });   // 重新整理、斷線後回到船上
