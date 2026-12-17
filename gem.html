@@ -848,7 +848,7 @@ w4|1|E|涅瑞達|潮汐亂流|tide|把敵方半場6顆寶石打散成不同顏�
 w5|1|L|阿奎莉亞|絕對零度|zero|全部敵怪-Lv×2並凍結1回合，我方全部怪獸獲得護盾|2|冰之女王|aquilia
 g1|2|C|艾薇|治癒之泉|heal|主堡回復Lv×4|0|林間藥師|ivy
 g2|2|C|莫斯|樹皮護甲|barkarmor|我方全部怪獸獲得護盾，主堡回復Lv|0|古樹守衛|moss
-g3|2|R|席爾瓦|毒花|poison|敵方最強怪獸中毒5回合(每回合-Lv)|0|毒花園丁|silva
+g3|2|R|席爾瓦|毒花|poison|最強敵怪立刻-Lv並中毒5回合(每回合-Lv)；中毒怪被攻擊時毒霧擴散，周圍8格敵怪各受毒量一半傷害(每回合最多2次)；毒死會傳給下一隻，再次中毒毒量疊加|0|毒花園丁|silva
 g4|2|E|艾洛|種子風暴|seed|我方半場5顆寶石變技能寶石，主堡回復Lv×2|0|種子少女|ellow
 g5|2|L|伊格拉|世界樹|tree|主堡回復Lv×4，我方全部怪獸+Lv戰力並獲得護盾|0|世界樹女王|ygra
 t1|3|C|諾亞|閃光突襲|flash|對敵方主堡造成Lv×3傷害|0|光速斥候|noah
@@ -858,7 +858,7 @@ t4|3|E|索格林|超頻改造|overclock|我方全部怪獸+Lv戰力，並讓本�
 t5|3|L|因陀羅|雷神審判|judge|主堡-(25%最大HP+Lv×2)，全部敵怪-Lv並凍結1回合|3|雷神|indra
 f6|0|R|艾斯|戰旗高舉|banner|我方最強怪獸+Lv×2戰力並獲得護盾|1|熱血旗手|ace
 w6|1|R|佩姬|冰錐突刺|icelance|對敵方最強怪獸造成Lv×3傷害，並凍結1回合|1|冰槍騎手|paige
-g6|2|R|芙蕾|荊棘纏繞|thorn|全部敵怪中毒2回合(每回合-Lv)|1|荊棘女巫|flay
+g6|2|R|芙蕾|荊棘纏繞|thorn|全部敵怪中毒3回合(每回合-Lv)，毒死會傳給下一隻(不擴散)|1|荊棘女巫|flay
 t6|3|R|雷歐|靜電彈|spark|主堡受到Lv×3傷害，並對敵方最強怪獸造成Lv×2傷害|1|電磁槍手|leo
 f7|0|E|赫菲|烈焰華爾滋|firestorm|全部敵怪-Lv×2，並對主堡造成Lv×2傷害|2|火焰舞者|hephy
 g7|2|E|蒂雅|血之契約|drain|對敵方最強怪獸造成Lv×4傷害，主堡回復Lv×3|2|吸血鬼伯爵|thea
@@ -934,10 +934,37 @@ function statsHtml(t) {
 function tickDots(side) {
   state.units.filter(u => u.owner === side && u.dotTurns > 0 && u.power > 0).forEach(u => {
     if (u.dotBy && u.dotBy !== side) addDmg(u.dotBy, u.dot, u.power);
-    u.power -= u.dot; u.dotTurns--; u.hitFlash = 0.4;
-    addFloatingText(u.col + 0.5, u.row + 0.3, `🔥-${u.dot}`, '#fdba74');
+    u.power -= u.dot; u.dotTurns--; u.hitFlash = 0.4; u.sp = 2;
+    const psn = u.dotKind === 'poison';
+    addFloatingText(u.col + 0.5, u.row + 0.3, `${psn ? '☠️' : '🔥'}-${u.dot}`, psn ? '#a3e635' : '#fdba74');
+    if (psn && u.power <= 0 && u.dotTurns > 0) {   // 毒死之後，剩下的毒傳給同一邊最強的下一隻怪（不浪費）
+      const nx = state.units.filter(x => x.owner === side && x !== u && x.power > 0).sort((a, b) => b.power - a.power)[0];
+      if (nx && !(nx.dotTurns > 0 && nx.dot * nx.dotTurns >= u.dot * u.dotTurns)) {
+        nx.dot = u.dot; nx.dotTurns = u.dotTurns; nx.dotBy = u.dotBy; nx.dotKind = 'poison'; nx.psnSplash = u.psnSplash;
+        addFloatingText(nx.col + 0.5, nx.row + 0.3, '☠️毒傳染', '#a3e635');
+      }
+    }
   });
   cleanupDeadUnits();
+}
+
+// 中毒的怪被攻擊時，毒會擴散：對它周圍（8 格內）的同伴各造成「毒量一半」的傷害；周圍沒有同伴就改打主堡（同樣傷害）。每回合最多觸發 2 次，被打死那一下也會觸發
+function poisonSplash(u, attackerSide) {
+  if (!u || u.dotKind !== 'poison' || !u.psnSplash || !(u.dotTurns > 0) || !(u.dot > 0)) return;   // 只有「毒花」的毒會擴散，荊棘纏繞的毒不會
+  if ((u.sp == null ? 2 : u.sp) <= 0) return;
+  u.sp = (u.sp == null ? 2 : u.sp) - 1;
+  const by = u.dotBy || attackerSide, d = Math.max(1, Math.ceil(u.dot / 2));   // 擴散傷害＝毒量的一半（進位）
+  const near = state.units.filter(x => x !== u && x.owner === u.owner && x.power > 0 && Math.abs(x.col - u.col) <= 1 && Math.abs(x.row - u.row) <= 1);
+  addFloatingText(u.col + 0.5, u.row + 0.05, '☠️毒霧擴散', '#a3e635', 13);
+  addParticles(u.col + 0.5, u.row + 0.5, '#a3e635', 10);
+  if (near.length) {
+    near.forEach(n => { addDmg(by, d, n.power); n.power -= d; n.hitFlash = 0.5; addFloatingText(n.col + 0.5, n.row + 0.3, `☠️-${d}`, '#a3e635'); addParticles(n.col + 0.5, n.row + 0.5, '#a3e635', 6); });
+    cleanupDeadUnits();
+  } else {
+    const c = d;
+    if (u.owner === 'ai') { addDmg(by, c, state.aiHp); state.aiHp = Math.max(0, state.aiHp - c); } else { addDmg(by, c, state.playerHp); state.playerHp = Math.max(0, state.playerHp - c); }
+    addFloatingText(2.5, u.owner === 'ai' ? 0.4 : 9.4, `☠️-${c} 主堡`, '#a3e635', 15);
+  }
 }
 
 function runCardSkill(owner, el, P, row, col, cardOv) {
@@ -998,7 +1025,7 @@ function runCardSkill(owner, el, P, row, col, cardOv) {
     case 'zero': foes().forEach(u => { hit(u, L * 2); u.freezeTurns = 1; }); mine().forEach(u => u.shield = 1); break;
     case 'heal': heal(L * 4); break;
     case 'bless': mine().forEach(u => { u.power += L; addFloatingText(u.col + 0.5, u.row + 0.3, `+${L}`, '#bef264'); }); break;
-    case 'poison': if (top) { top.dot = L; top.dotTurns = 5; top.dotBy = owner; top.dotKind = 'poison'; addFloatingText(top.col + 0.5, top.row + 0.3, '☠️中毒', '#a3e635'); } break;
+    case 'poison': if (top) { const had = top.dotKind === 'poison' && top.dotTurns > 0; hit(top, L); if (top.power > 0) { top.dot = Math.min(99, had ? top.dot + Math.ceil(L / 2) : L); top.dotTurns = 5; top.dotBy = owner; top.dotKind = 'poison'; top.psnSplash = true; addFloatingText(top.col + 0.5, top.row + 0.3, had ? '☠️毒量疊加' : '☠️中毒', '#a3e635'); } } else castle(L * 2); break;
     case 'seed': if (!echo) myGems().filter(g => !g.isSkill).slice(0, 5).forEach(g => { g.isSkill = true; g.card = { c, lv: L, echo: true }; g.cardOwner = owner; }); heal(L * 2); break;
     case 'tree': heal(L * 4); mine().forEach(u => { u.power += L; u.shield = 1; }); break;
     case 'flash': castle(L * 3); break;
@@ -1008,7 +1035,7 @@ function runCardSkill(owner, el, P, row, col, cardOv) {
     case 'judge': castle(Math.round(MAX_HP * 0.25) + L * 2); foes().forEach(u => { hit(u, L); u.freezeTurns = 1; }); break;
     case 'fireball': if (top) { beam(top); hit(top, L * 4); top.dot = L; top.dotTurns = 2; top.dotBy = owner; top.dotKind = 'burn'; } else castle(L * 3); break;
     case 'icelance': if (top) { beam(top); hit(top, L * 3); top.freezeTurns = 1; } else castle(L * 3); break;
-    case 'thorn': foes().forEach(u => { u.dot = L; u.dotTurns = 2; u.dotBy = owner; u.dotKind = 'poison'; addFloatingText(u.col + 0.5, u.row + 0.3, '中毒', '#a3e635'); }); break;
+    case 'thorn': foes().forEach(u => { u.dot = L; u.dotTurns = 3; u.dotBy = owner; u.dotKind = 'poison'; u.psnSplash = false; addFloatingText(u.col + 0.5, u.row + 0.3, '中毒', '#a3e635'); }); break;
     case 'spark': castle(L * 3); if (top) { beam(top); hit(top, L * 2); } break;
     case 'firestorm': foes().forEach(u => hit(u, L * 2)); castle(L * 2); break;
     case 'drain': if (top) { beam(top); hit(top, L * 4); } else castle(L * 4); heal(L * 3); break;
@@ -4711,6 +4738,7 @@ function executeSideAttacks(side, onComplete) {
           const real = targetUnit.shield > 0 ? (targetUnit.shield--, 0) : dmg;
           addDmg(side, real, targetUnit.power);
           targetUnit.power -= real;
+          if (real > 0) poisonSplash(targetUnit, side);
           fxHit(targetUnit, attacker.element, real === 0);
           if (attacker.freezeOnHit && targetUnit.power > 0) targetUnit.freezeTurns = 1;
           targetUnit.hitFlash = 0.55;
