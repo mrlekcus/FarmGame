@@ -976,6 +976,9 @@ function runCardSkill(owner, el, P, row, col, cardOv) {
   if (!simMode && owner === 'player' && state.stats) state.stats.skills++;
   if (owner === 'player') questAdd('skill', 1);
   const castle = d => {
+    // 同一回合的技能連發，最多把主堡打到剩 1 血（回合開始時主堡就只剩 1 血的話，不受限制，可以補最後一刀）
+    const fl = (state.skillFloor && state.skillFloor[en]) || 0, hpNow = en === 'ai' ? state.aiHp : state.playerHp;
+    if (fl && d >= hpNow - fl + 1) { d = Math.max(0, hpNow - fl); addFloatingText(2.5, en === 'ai' ? 1.1 : 8.7, '主堡撐住了！剩 1 血', '#fde68a', 14); if (d <= 0) return; }
     addDmg(owner, d, en === 'ai' ? state.aiHp : state.playerHp);
     if (en === 'ai') state.aiHp = Math.max(0, state.aiHp - d); else state.playerHp = Math.max(0, state.playerHp - d);
     addFloatingText(2.5, en === 'ai' ? 0.4 : 9.4, `💥-${d} 主堡`, '#fde047', 18); sfx.castleHit(); feelCastle(d, en);
@@ -1090,13 +1093,14 @@ function seqHint(cast) {
 }
 // casts：runCardSkill 的參數清單；finish：技能全部結束後的收尾（清除陣亡、掉落…）
 function castSkills(casts, finish) {
-  if (simMode || !casts.length) { casts.forEach(a => runCardSkill(...a)); finish(); return; }
+  state.skillFloor = { ai: state.aiHp > 1 ? 1 : 0, player: state.playerHp > 1 ? 1 : 0 };   // 這一回合技能連發的主堡血量下限
+  if (simMode || !casts.length) { casts.forEach(a => runCardSkill(...a)); state.skillFloor = null; finish(); return; }
   const gen = SEQ.gen; SEQ.busy = true;
   let i = 0;
   const alive = () => gen === SEQ.gen && !state.gameOver;
   const later = (ms, fn) => setTimeout(() => { if (alive()) fn(); }, ms);
   const end = () => {
-    SEQ.src = null; SEQ.marks = null; SEQ.cast = null;
+    SEQ.src = null; SEQ.marks = null; SEQ.cast = null; state.skillFloor = null;
     finish();
     SEQ.busy = false;
     const w = SEQ.wait.splice(0); w.forEach(fn => fn());
