@@ -849,7 +849,7 @@ w5|1|L|阿奎莉亞|絕對零度|zero|全部敵怪-Lv×2並凍結1回合，我�
 g1|2|C|艾薇|治癒之泉|heal|主堡回復Lv×4|0|林間藥師|ivy
 g2|2|C|莫斯|樹皮護甲|barkarmor|我方全部怪獸獲得護盾，主堡回復Lv|0|古樹守衛|moss
 g3|2|R|席爾瓦|毒花|poison|最強敵怪立刻-Lv並中毒5回合(每回合-Lv)；中毒怪被攻擊時毒霧擴散，周圍8格敵怪各受毒量一半傷害(每回合最多2次)；毒死會傳給下一隻，再次中毒毒量疊加|0|毒花園丁|silva
-g4|2|E|艾洛|種子風暴|seed|我方半場5顆寶石變技能寶石，主堡回復Lv×2|0|種子少女|ellow
+g4|2|E|艾洛|種子風暴|seed|我方半場最多3顆木屬性寶石變技能寶石，主堡回復Lv×2|0|種子少女|ellow
 g5|2|L|伊格拉|世界樹|tree|主堡回復Lv×4，我方全部怪獸+Lv戰力並獲得護盾|0|世界樹女王|ygra
 t1|3|C|諾亞|閃光突襲|flash|對敵方主堡造成Lv×3傷害|0|光速斥候|noah
 t2|3|C|博爾特|雷霆重拳|hammer|敵方最強怪獸-Lv×4|0|雷拳拳師|bolt
@@ -866,7 +866,7 @@ w7|1|E|黛娜|暖雪祝福|warmsnow|主堡回復Lv×3，我方最強2隻怪獸+L
 t7|3|E|澤特|雷電風暴|thunderstorm|全部敵怪-Lv×2，並使本回合我方全部怪獸攻擊+25%|3|雷雲吟遊詩人|zett
 f8|0|L|魔龍·巴爾|龍息|dragon|全部敵怪-Lv×3並燃燒3回合(每回合-Lv)，另對主堡造成Lv×2傷害|4|魔龍王|baal
 w8|1|L|海皇·泰坦|海嘯|tsunami|全部敵怪-Lv×2並凍結1回合，另對主堡造成Lv×2傷害|4|海皇|titan
-g8|2|L|古樹·杜蘭|森林覺醒|awaken|我方半場6顆寶石變技能寶石，主堡回復Lv×3，我方全部怪獸獲得護盾|5|古樹長老|duran
+g8|2|L|古樹·杜蘭|森林覺醒|awaken|我方半場最多3顆木屬性寶石變技能寶石，主堡回復Lv×3，我方全部怪獸獲得護盾|5|古樹長老|duran
 t8|3|L|宙斯·奧林|天雷|zeus|主堡-30%最大HP，並對全部敵怪-Lv×3並凍結1回合|5|眾神之王|zeus`.split('\n').map(s => {
   const a = s.split('|');
   return { id: a[0], el: +a[1], g: a[2], name: a[3], sk: a[4], key: a[5], desc: a[6], ut: +a[7] || 0, role: a[8], ch: a[9] };
@@ -1029,7 +1029,7 @@ function runCardSkill(owner, el, P, row, col, cardOv) {
     case 'heal': heal(L * 4); break;
     case 'bless': mine().forEach(u => { u.power += L; addFloatingText(u.col + 0.5, u.row + 0.3, `+${L}`, '#bef264'); }); break;
     case 'poison': if (top) { const had = top.dotKind === 'poison' && top.dotTurns > 0; hit(top, L); if (top.power > 0) { top.dot = Math.min(99, had ? top.dot + Math.ceil(L / 2) : L); top.dotTurns = 5; top.dotBy = owner; top.dotKind = 'poison'; top.psnSplash = true; addFloatingText(top.col + 0.5, top.row + 0.3, had ? '☠️毒量疊加' : '☠️中毒', '#a3e635'); } } else castle(L * 2); break;
-    case 'seed': if (!echo) myGems().filter(g => !g.isSkill).slice(0, 5).forEach(g => { g.isSkill = true; g.card = { c, lv: L, echo: true }; g.cardOwner = owner; }); heal(L * 2); break;
+    case 'seed': if (!echo) myGems().filter(g => !g.isSkill && g.color === c.el).slice(0, 3).forEach(g => { g.isSkill = true; g.card = { c, lv: L, echo: true }; g.cardOwner = owner; }); heal(L * 2); break;
     case 'tree': heal(L * 4); mine().forEach(u => { u.power += L; u.shield = 1; }); break;
     case 'flash': castle(L * 3); break;
     case 'hammer': top ? (beam(top), hit(top, L * 4)) : castle(L * 4); break;
@@ -1046,7 +1046,7 @@ function runCardSkill(owner, el, P, row, col, cardOv) {
     case 'thunderstorm': foes().forEach(u => hit(u, L * 2)); state.boost[owner] = Math.max(state.boost[owner] || 1, 1.25); addFloatingText(2.5, row, '⚡攻擊 +25%', '#fde047'); break;
     case 'dragon': { foes().forEach(u => { hit(u, L * 3); u.dot = L; u.dotTurns = 3; u.dotBy = owner; u.dotKind = 'burn'; }); castle(L * 2); break; }
     case 'tsunami': { foes().forEach(u => { hit(u, L * 2); u.freezeTurns = 1; }); castle(L * 2); break; }
-    case 'awaken': if (!echo) myGems().filter(g => !g.isSkill).slice(0, 6).forEach(g => { g.isSkill = true; g.card = { c, lv: L, echo: true }; g.cardOwner = owner; }); heal(L * 3); mine().forEach(u => u.shield = 1); break;
+    case 'awaken': if (!echo) myGems().filter(g => !g.isSkill && g.color === c.el).slice(0, 3).forEach(g => { g.isSkill = true; g.card = { c, lv: L, echo: true }; g.cardOwner = owner; }); heal(L * 3); mine().forEach(u => u.shield = 1); break;
     case 'zeus': castle(Math.round(MAX_HP * 0.30)); foes().forEach(u => { hit(u, L * 3); u.freezeTurns = 1; }); break;
   }
   addFloatingText(col + 0.5, row - 0.2, `✨ ${c.sk}`, '#fef08a');
