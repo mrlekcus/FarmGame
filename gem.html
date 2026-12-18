@@ -2166,7 +2166,10 @@ function _oldGemSvg(i) {
   return `<svg viewBox="-52 -52 104 104" width="1.25em" height="1.25em" style="display:inline-block;vertical-align:-.3em;flex:none">${g}</svg>`;
 }
 TIERS.forEach((t, i) => { t.ic = gemSvg(i); });
-const RK_WIN = 20, RK_LOSE = 12, AI_TAG = '';               // 對手名稱後的標記（留空＝不顯示）
+const RK_PTS = [[20, 12], [20, 12], [20, 12], [20, 15], [20, 15], [20, 15], [18, 18], [16, 20], [15, 22]];   // 各段位的 [勝利加分, 失敗扣分]：段位越高扣分越重（青銅到黃金 +20/-12，白金到傳說 +20/-15，大師 +18/-18，宗師 +16/-20，王者 +15/-22）；連勝另外加成
+const rkWin = ti => (RK_PTS[Math.max(0, Math.min(RK_PTS.length - 1, ti))] || RK_PTS[0])[0];
+const rkLose = ti => (RK_PTS[Math.max(0, Math.min(RK_PTS.length - 1, ti))] || RK_PTS[0])[1];
+const AI_TAG = '';               // 對手名稱後的標記（留空＝不顯示）
 const RANK_CHEST_W = [[70, 25, 5, 0, 0, 0], [0, 90, 10, 0, 0, 0], [0, 80, 20, 0, 0, 0], [0, 70, 25, 5, 0, 0], [0, 58, 28, 10, 4, 0], [0, 40, 32, 15, 9, 4], [0, 30, 30, 20, 12, 8], [0, 20, 30, 22, 15, 13], [0, 10, 28, 25, 20, 17]]; // 木/銀/金/白金/鑽石/傳說 機率，依段位（大師、宗師、王者各一列）
 const AI_NAMES = ['Mira', 'Kaien', 'Luna', 'Orion', 'Sable', 'Vex', 'Pip', 'Nova', 'Rune', 'Ash', 'Zed', 'Yuki'];
 let RANK_MODE = false, RANK_LIVE = false, MM = null, AI_TIER = null, NEXT_AI_TIER = null, AI_EASE = 0, NEXT_AI_EASE = 0, AI_DECK = null, NEXT_AI_DECK = null;
@@ -2212,7 +2215,7 @@ function rankApply(won, how) {
     if (pr.w >= 2) { r.pts = TIERS[pr.target].min; r.prom = null; series.result = 'win'; }
     else if (pr.l >= 2) { r.pts = Math.max(TIERS[tb].min, TIERS[pr.target].min - 20); r.prom = null; series.result = 'fail'; lines.push('❌ 晉級賽失敗，分數回落一些，再累積分數可重新挑戰'); }
   } else {
-    const d = won ? RK_WIN + Math.min(r.streak - 1, 5) * 2 : -RK_LOSE;
+    const d = won ? rkWin(tb) + Math.min(r.streak - 1, 5) * 2 : -rkLose(tb);
     let np = Math.max(0, before + d);
     if (nx && np >= nx.min) { np = nx.min - 1; r.prom = { target: tb + 1, w: 0, l: 0, seq: [] }; series = { entered: true, target: tb + 1 }; lines.push(`${uiImg('rank' + (tb + 1), '1.2em', 'vertical-align:-.3em')} 下一場起進行晉級賽：三戰兩勝晉級 ${nx.n}（對手為該段位強度）`); }
     r.pts = np;
@@ -2461,7 +2464,7 @@ function openRankInfo() {
   const p = document.createElement('div'); p.id = 'rankinfo-pop';
   p.style.cssText = 'position:fixed;inset:0;z-index:65;background:rgba(0,0,0,.85);display:flex;justify-content:center';
   p.innerHTML = `<div style="width:100%;max-width:440px;height:100%;display:flex;flex-direction:column;background:#14337a">
-    <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:#0b2250"><div><b style="font-size:17px">🏅 排位獎勵路</b><div style="font-size:11px;color:#c7d6ff;margin-top:2px">${seasonTxt()}　賽季末依最高段位發鑽石＋稱號<br>勝 +${RK_WIN}、敗 −${RK_LOSE}；升段需通過晉級賽；段位越高對手越強</div></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:#0b2250"><div><b style="font-size:17px">🏅 排位獎勵路</b><div style="font-size:11px;color:#c7d6ff;margin-top:2px">${seasonTxt()}　賽季末依最高段位發鑽石＋稱號<br>目前段位：勝 +${rkWin(tierOf(rk().pts))}、敗 −${rkLose(tierOf(rk().pts))}（段位越高扣分越重，連勝另有加成）；升段需通過晉級賽；段位越高對手越強</div></div>
       <button class="x-btn" onclick="closePop('rankinfo-pop');renderHome()" style="${BTN}background:#dc2626;padding:4px 10px">✕</button></div>
     <div id="road-scroll" style="flex:1;overflow-y:auto;padding:8px 0"><div style="position:relative;height:${total}px">
       <div style="position:absolute;left:10px;top:0;bottom:0;width:8px;background:#0b2250;border-radius:4px"><div style="position:absolute;left:0;right:0;bottom:0;height:${posPx}px;background:#f59e0b;border-radius:4px"></div></div>
