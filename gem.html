@@ -3124,7 +3124,7 @@ async function openBoard() {
 }
 
 // ===== 賽季 =====
-const SEASON_DIA = [5, 10, 20, 35, 60, 100];
+const SEASON_DIA = [5, 10, 20, 35, 60, 100, 150, 220, 300];   // 青銅→王者，數量要和 TIERS 一樣多
 function seasonId() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
 function seasonLabel(id) { return id.replace('-', '年') + '月賽季'; }
 function seasonDaysLeft() { const d = new Date(); return Math.ceil((new Date(d.getFullYear(), d.getMonth() + 1, 1) - d) / 86400000); }
@@ -3134,7 +3134,7 @@ function seasonCheck() {
   if (!r.season) { r.season = cur; persist(); return null; }
   if (cur <= r.season) return null;   // 只能往後換季：日期調回去再調回來，不會重複結算
   const old = r.season, pt = tierOf(r.peak), oldT = tierOf(r.pts), lines = [];
-  const dia = SEASON_DIA[pt]; SAVE.dia = (SAVE.dia || 0) + dia;
+  const dia = SEASON_DIA[Math.min(pt, SEASON_DIA.length - 1)] || 0; SAVE.dia = (SAVE.dia || 0) + dia;
   const tid = `s:${old}:${pt}`, pf = prof(); if (!pf.titles.includes(tid)) pf.titles.push(tid);
   r.hist.push({ id: old, tier: pt, pts: r.pts }); if (r.hist.length > 12) r.hist.shift();
   const nt = Math.max(0, oldT - 1), np = TIERS[nt].min;
