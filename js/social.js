@@ -48,11 +48,11 @@ function animFx(a, now) {
   }
   return fx;
 }
-function drawPlayerFx(px, py, face, moving, phase, ch, fx) {
-  if (!fx) { drawPlayer(px, py, face, moving, phase, ch); return; }
+function drawPlayerFx(px, py, face, moving, phase, ch, fx, motion) {
+  if (!fx) { drawPlayer(px, py, face, moving, phase, ch, motion); return; }
   g.save();
   if (fx.sy !== 1) { g.translate(0, py + 14); g.scale(1, fx.sy); g.translate(0, -(py + 14)); }
-  drawPlayer(px + fx.dx, py + Math.round(fx.dy), fx.face || face, fx.mv || moving, fx.ph != null ? fx.ph : phase, ch);
+  drawPlayer(px + fx.dx, py + Math.round(fx.dy), fx.face || face, fx.mv || moving, fx.ph != null ? fx.ph : phase, ch, motion);
   g.restore();
   if (fx.hand) {
     const skin = SKINS[(ch || DEF_CHAR).skin] || SKINS[0], hx = px + fx.dx + 13 + (fx.hand === 2 ? 1 : 0);

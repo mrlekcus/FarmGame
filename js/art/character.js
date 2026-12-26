@@ -435,21 +435,32 @@ function glassNew(gl, face, x, y, gcol) {
     if (side) { star(L ? x + 2 : x + 8); arm(o); } else { star(x + 3); star(x + 8); r(o, x + 8, y + 7, 1, 1); }
   }
 }
-function drawPlayer(px, py, face, moving, phase, ch) {
+function drawPlayer(px, py, face, moving, phase, ch, motion) {
   ch = ch || DEF_CHAR;
   const skin = SKINS[ch.skin] || SKINS[0], skinO = shade(skin, 0.82);
   const hair = HAIRS[ch.hair] || HAIRS[0], hairO = shade(hair, 0.78);
   const fit = OUTFITS[ch.outfit] || OUTFITS[0], fitO = shade(fit, 0.8);
   const hc = HATCOL[ch.hatc] || HATCOL[0], hco = shade(hc, 0.82);
   const band = hc === '#ffb3c6' ? '#ffffff' : '#ff8fa8';
-  const yb = py - 2, x = px, y = yb + (moving && phase ? -1 : 0);
+  const yb = py - 2, x = px, y = yb + (motion && (!moving || motion.stride) ? motion.lift : (moving && phase ? -1 : 0));
   const side = face === 'left' || face === 'right', st_ = ch.style | 0, male = ch.gender === 1;
   const legc = male && ![2, 8, 10, 11, 15, 16].includes(ch.fits | 0) ? '#6d7fa8' : '#8a5a44';
   r('rgba(107,72,72,.22)', px + 3, py + 13, 10, 2);
+  if(motion && moving && motion.stride){
+    const s=motion.stride,dx=side?Math.sign(s):0;
+    for(const dir of [-1,1]){
+      const ax=px+(dir<0?5:9)+dir*dx, lift=dir*s>0?1:0;
+      r(legc,ax,yb+12,2,4-lift); r('#734537',ax,yb+15-lift,2,1);
+    }
+  } else {
   r(legc, px + 5, yb + 13, 2, 3 - (moving && phase ? 1 : 0));
   r(legc, px + 9, yb + 13, 2, 3 - (moving && !phase ? 1 : 0));
   r('#8a5a44', px + 5, yb + 15, 2, 1); r('#8a5a44', px + 9, yb + 15, 2, 1);
+  }
   drawBody(x, y, face, ch, skin, fit, fitO);
+  if(motion && moving && motion.stride) {
+    for(const d of [-1,1])rr(skin,x+7+d*5,y+12+d*Math.sign(motion.stride),3,3);
+  }
   /* 頭後面的頭髮（先畫，頭會蓋在上面） */
   hairBackNew(st_, face, x, y, hair, hairO);
   if (st_ === 7) ob(hair, hairO, x, y, 16, 10);
@@ -512,6 +523,7 @@ function drawPlayer(px, py, face, moving, phase, ch) {
       r('#ffa0b0', x + 11, y + 9, 2, 1); r('#c46a6a', x + 8, y + 10, 2, 1);
     }
   }
+  if(motion)RexMotion.expression(x,y,face,motion,skin);
   /* 頭頂的造型：丸子頭、刺刺髮 */
   if (st_ === 3) { ob(hair, hairO, x + 5, y - 3, 6, 5); r(shade(hair, 1.25), x + 6, y - 2, 2, 1); }
   if (st_ === 8) {

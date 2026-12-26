@@ -179,7 +179,9 @@ function draw(now) {
   }
   ctx.imageSmoothingEnabled = false;
   const w = world(), dark = darkness(w.min);
-  if (scene === 'farm') drawSky(now, w, dark);
+  const detailed = RexArt.active();
+  if (scene === 'farm') { drawSky(now,w,dark); if(!w.wet)RexArt.horizon(now,dark); }
+  if(detailed) RexArt.ground(now,w,dark);
   if (scene === 'house') drawRoom(now);
   else if (scene === 'barn') drawBarnRoom(now);
   else if (scene === 'stylist') drawStylistRoom(now);
@@ -194,17 +196,18 @@ function draw(now) {
   else {
   for (let ty = 0; ty < H; ty++) for (let tx = 0; tx < W; tx++) {
     const k = K[ty][tx], px = tx * T, py = ty * T;
+    if (detailed && (k===WA || k===P || k===TR)) continue;
     if (k === WA) { if (scene === 'swamp') drawSwampWater(px, py, tx, ty, now); else drawWater(px, py, tx, ty, now); }
     else if (k === P) drawPath(px, py, tx, ty);
     else if (k === PR) drawPier(px, py, tx, ty, now);
     else if (k === TR) drawTree(px, py, tx, ty);
     else if (scene === 'plaza' && (k === XMG || k === XMP)) xmDrawPlazaGate(k, px, py, tx, ty);
     else if (k === TC) drawChopTree(px, py, tx, ty, CHOPS.findIndex(q => q[0] === tx && q[1] === ty));
-    else if (k === GT || k === FG || k === TG || k === FW || k === FE) { drawPath(px, py, tx, ty); drawGate(px, py, now); }
+    else if (k === GT || k === FG || k === TG || k === FW || k === FE) { if(!detailed)drawPath(px, py, tx, ty); drawGate(px, py, now); }
     else if (k === SWG) { drawPath(px, py, tx, ty); drawSwampArch(px, py, tx, ty, now); }
     else if (k === FR) drawRim(px, py, tx, ty);
     else {
-      drawGrass(px, py, tx, ty);
+      if(!detailed)drawGrass(px, py, tx, ty);
       if (k === SWP) drawSwampPillar(px, py, tx, ty);
       else if (k === SWS) drawSwampSign(px, py, now);
       else if (k === SWR) drawSwampRock(px, py, tx, ty);
@@ -224,13 +227,16 @@ function draw(now) {
         if (p) {
           drawSoil(px, py, isWet(p) || w.wet);
           if (p.fert) { r(p.fert === 2 ? '#f0c040' : '#8c6a44', px + 2, py + 13, 2, 1); r(p.fert === 2 ? '#f0c040' : '#8c6a44', px + 12, py + 12, 2, 1); r(p.fert === 2 ? '#f0c040' : '#8c6a44', px + 7, py + 14, 2, 1); }
-          if (p.crop) { drawCrop(px, py, { t: p.crop, p: progress(p) }, now); if (typeof drawCropBar === "function") drawCropBar(px, py, progress(p)); }
-        } else if (farmable(tx, ty)) r('rgba(255,255,255,.07)', px, py, T, T);
+          if (p.crop) {
+            const pr = progress(p);
+            RexArt.crop(px, py, p.crop, pr, now);
+            drawCropBar(px, py, pr);
+          }
+        } else if (!detailed && farmable(tx, ty)) r('rgba(255,255,255,.07)', px, py, T, T);
       }
     }
   }
-  if (scene === 'farm') { drawHouse(dark > 0.15, now); drawShop(dark > 0.15, now); drawBarn(now); }
-  else if (scene === 'town') TOWN_BLD.forEach(b => drawBldg(b, now, dark > 0.15));
+  if (scene === 'farm' || scene === 'town') RexArt.architecture(now,dark);
   else if (scene === 'forest') FOREST_BLD.forEach(b => drawBldg(b, now, dark > 0.15));
   else if (scene === 'swamp') drawSwampProps(now);
   else {
@@ -240,11 +246,12 @@ function draw(now) {
     if (scene === 'plaza') drawPlazaLamps(now);   // 廣場路燈（js/plaza-light.js）
     ctx.restore();
     ctx.save(); ctx.translate(PXO * T, PYO * T);
-    for (let i = 0; i < 5; i++) {
+    if(scene!=='plaza') for (let i = 0; i < 5; i++) {
       const a = now / 520 + i * 1.3, yy = 7 * T + 2 - Math.abs(Math.sin(a)) * 9;
       r('#bfe6ff', 10 * T + 4 + i * 2 + ((i % 2) ? 1 : 0), Math.round(yy), 1, 2);
     }
     ctx.restore();
+    if(scene==='plaza')RexArt.architecture(now,dark);
   }
   }
 
@@ -275,8 +282,8 @@ function draw(now) {
         nameTag(ch.name, Math.round(pl.x * T) + 8, Math.round(pl.y * T) + (pose.kneel ? 24 : pose.pew ? 24 : -7), '#ffffff');
       } });
     } else ents.push({ y: ry, draw: () => {
-      drawPlayerFx(Math.round(rx * T), Math.round(ry * T), pl.face, pl.prog < 1, (Math.floor(pl.prog * 2) + pl.step) % 2, ch, pl.prog < 1 ? null : animFx(anim, now));
-      nameTag(ch.name, Math.round(rx * T) + 8, Math.round(ry * T) - 5, '#ffffff');
+      const tagY=RexMotion.draw(Math.round(rx * T), Math.round(ry * T), pl.face, pl.prog < 1, (Math.floor(pl.prog * 2) + pl.step) % 2, ch, pl.prog < 1 ? null : animFx(anim, now),now,myEmo,true,w);
+      nameTag(ch.name, Math.round(rx * T) + 8, Math.round(ry * T) + tagY, '#ffffff');
     } });
   }
   if (typeof petFollowEnts === 'function') petFollowEnts(now, ents);
@@ -316,16 +323,17 @@ function draw(now) {
       else { drawSeated(px, py, fit, rp.char, Math.round(rp.x) - (RX + fit.x)); seatNameTag(rp.name, fit, px, py, '#fff3b0'); }
       return;
     }
+    let tagY=-5;
     if (rp.ps && !mv && rp.w === 'k') tcPewDraw(px, py, rp.char, rp.ps - 1, now);
     else if (rp.kn && !mv && rp.w === 'm') tcKneelDraw(px, py, rp.char, rp.kn - 1, now, { mt: rp.mt | 0, hit: rp.knockAt || 0 });
     else if (seated) drawBenchSeated(px, py, rp.char);
     else if (gs) drawGroundSeated(px, py, rp.char);
     else {
       if (mv) rp.anim = null;
-      drawPlayerFx(px, py, FACES[rp.f], mv, Math.floor(now / 140) % 2, rp.char, mv ? null : animFx(rp.anim, now));
+      tagY=RexMotion.draw(px, py, FACES[rp.f], mv, Math.floor(now / 140) % 2, rp.char, mv ? null : animFx(rp.anim, now),now,rp.emo,false,w);
     }
     if (rp.fish && !mv) drawRod(px, py, FACES[rp.f], rp.fish, now);
-    nameTag(rp.name, px + 8, py + (rp.kn && !mv ? 24 : rp.ps && !mv ? 24 : seated ? -7 : -5), '#fff3b0');
+    nameTag(rp.name, px + 8, py + (rp.kn && !mv ? 24 : rp.ps && !mv ? 24 : seated ? -7 : tagY), '#fff3b0');
   } }));
   ents.sort((a, b) => a.y - b.y).forEach(en => en.draw());
   if (scene === 'boat') voyDrawReady(now, rx, ry);
@@ -366,13 +374,14 @@ function draw(now) {
   if (!indoors && SEA === 'autumn') r('rgba(255,170,70,.06)', 0, 0, W * T, H * T);
   else if (!indoors && SEA === 'winter') r('rgba(215,232,255,.07)', 0, 0, W * T, H * T);
   if (warm > 0) r('rgba(255,150,130,' + warm.toFixed(3) + ')', 0, 0, W * T, H * T);
-  if (dark > 0 && !indoors) r('rgba(70,50,130,' + (dark * 0.45).toFixed(3) + ')', 0, 0, W * T, H * T);
+  if (dark > 0 && !indoors) r((detailed?'rgba(33,36,108,':'rgba(70,50,130,') + (dark * (detailed?(scene==='plaza' ? .24 : .39):.45)).toFixed(3) + ')', 0, 0, W * T, H * T);
   if (scene === 'house') drawHouseLight(now, w, dark);   // 室內夜色與檯燈、壁爐的光暈（js/furniture-fx.js）
-  if (!indoors && dark > 0.15) nightGlows(dark);   // 夜晚窗戶光暈：畫在夜色濾鏡之後才不會被壓暗
+  if (!indoors && !detailed && dark > 0.15) nightGlows(dark);   // 夜晚窗戶光暈：畫在夜色濾鏡之後才不會被壓暗
   if (scene === 'plaza') drawPlazaLight(now, w, dark);
   drawBuffFx(now, dark);   // 外觀型 buff：提燈／月光的光暈、愛心音符星星花瓣（js/cooking.js）
   // 廣場早晚光影（方案 B）：霧、斜光、路燈、螢火蟲
-  if (scene === 'snow') drawSnowFall(now);
+  if (detailed) RexArt.air(now,w,dark,rx,ry);
+  else if (scene === 'snow') drawSnowFall(now);
   else if (w.wet && !indoors) {
     if (w.snow) {
       r('rgba(225,238,255,.16)', 0, 0, W * T, H * T);

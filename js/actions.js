@@ -16,9 +16,9 @@ function hoeOne(x, y, mode, loud) {
     if (!farmable(x, y)) { if (loud) pop(x, y, '這裡不能耕種', '#ffb3a8'); return false; }
     if (plots.size >= plotCap()) { if (loud) pop(x, y, '田地到上限了（玩家升級會增加）', '#ffb3a8'); return false; }
     plots.set(key, { crop: null, grown: 0, tick: srvNow(), wet: null }); dust(x, y);
-    act2('till', { p_x: x, p_y: y }); return true;
+    RexMotion.start('hoe'); act2('till', { p_x: x, p_y: y }); return true;
   }
-  if (mode === 'untill' && p && !p.crop) { plots.delete(key); dust(x, y); act2('untill', { p_x: x, p_y: y }); return true; }
+  if (mode === 'untill' && p && !p.crop) { plots.delete(key); dust(x, y); RexMotion.start('hoe'); act2('untill', { p_x: x, p_y: y }); return true; }
   return false;
 }
 function canOne(x, y) {
@@ -26,7 +26,7 @@ function canOne(x, y) {
   const p = plots.get(pk(x, y));
   if (!p || isWet(p)) return false;
   settleLocal(p); p.wet = srvNow() + cfg.wet_s * 1000; drops(x, y);
-  act2('water', { p_x: x, p_y: y }); qAdd('water'); return true;
+  RexMotion.start('water'); act2('water', { p_x: x, p_y: y }); qAdd('water'); return true;
 }
 /* 種一格：回傳 true 代表真的種下去了；多格時只有第一格(loud)會跳出錯誤提示 */
 function plantOne(x, y, kk, loud) {
@@ -38,7 +38,7 @@ function plantOne(x, y, kk, loud) {
   inv['s:' + kk] = have('s:' + kk) - 1;
   p.crop = kk; p.grown = 0; p.tick = srvNow(); p.fert = 0;
   dust(x, y); pop(x, y, '種下' + CROPS[kk].n, '#c9f0a8');
-  act2('plant', { p_x: x, p_y: y, p_crop: kk }); qAdd('plant'); return true;
+  RexMotion.start('plant', kk); act2('plant', { p_x: x, p_y: y, p_crop: kk }); qAdd('plant'); return true;
 }
 /* 收成升級：沿面向方向這一排裡「已經熟了」的格子（第一格不一定要熟） */
 function ripeLine(x, y) {
@@ -72,7 +72,7 @@ function harvestOne(x, y, p, bt) {
   p.crop = null; p.grown = 0; p.tick = srvNow(); p.fert = 0;
   sparkle(x, y, CROPS[c].c);
   const fin = () => { if (--bt.left === 0) harvestSummary(bt); };   // 成功、失敗都要算一次，才不會卡住合併提示
-  act2('harvest', { p_x: x, p_y: y }, r => {
+  RexMotion.start('harvest', c); act2('harvest', { p_x: x, p_y: y }, r => {
     bt.got[c] = (bt.got[c] | 0) + 1;
     if (typeof cropMarkSeen === 'function') cropMarkSeen(c);
     bt.rolls.push(starRoll('crop', c, { perfect: fertUsed }).then(s => ({ c, s })));   // 每格照樣各抽一次星級，只是提示合併
